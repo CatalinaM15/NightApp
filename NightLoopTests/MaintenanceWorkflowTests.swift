@@ -20,9 +20,66 @@ struct MaintenanceWorkflowTests {
     }
 
     private func makeContainer() throws -> ModelContainer {
-        let schema = Schema(versionedSchema: NightLoopSchemaV9.self)
+        let schema = Schema(versionedSchema: NightLoopSchemaV11.self)
         return try ModelContainer(for: schema, migrationPlan: NightLoopMigrationPlan.self,
                                   configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+    }
+
+    @Test func personalMaintenanceSupportsOnlyMonthlyAndLongerFrequencies() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let entries = try MaintenanceBatchParser.parse("Monthly:\nHaircut\nQuarterly:\nReview wardrobe\nEvery 6 Months:\nReplace supplies\nYearly:\nPersonal review", kind: .personalMaintenance, defaultFrequency: .monthly, defaultWeekday: nil)
+        let personal = try MaintenanceStore.createBatch(entries: entries, kind: .personalMaintenance, in: context)
+        #expect(personal.count == 4)
+        #expect(MaintenanceKind.personalMaintenance.frequencies == [.monthly, .quarterly, .semiannual, .yearly])
+        #expect(!MaintenanceBatchParser.template(for: .personalMaintenance).contains("Monday:"))
+        #expect(throws: MaintenanceStoreError.invalidSchedule) {
+            try MaintenanceStore.create(title: "Weekly", kind: .personalMaintenance, frequency: .weekly, weekday: 0, in: context)
+        }
+        #expect(throws: MaintenanceBatchError.self) {
+            try MaintenanceBatchParser.parse("Monday:\nWeekly task", kind: .personalMaintenance, defaultFrequency: .monthly, defaultWeekday: 0)
+        }
+        #expect(throws: MaintenanceBatchError.self) {
+            try MaintenanceBatchParser.parse("Weekly:\nWeekly task", kind: .personalMaintenance, defaultFrequency: .monthly, defaultWeekday: 0)
+        }
+        let legacy = MaintenanceItem(title: "Existing task", kind: .personalMaintenance, frequency: .weekly, weekday: 0)
+        context.insert(legacy)
+        let record = MaintenanceRecord(date: day(23), item: legacy)
+        context.insert(record)
+        try context.save()
+        #expect(MaintenanceStore.chores(on: day(23), kind: .personalMaintenance, among: [legacy], calendar: calendar).isEmpty)
+        try MaintenanceStore.update(legacy, title: "Existing task", frequency: .monthly, in: context)
+        #expect(legacy.weekday == nil)
+        #expect(legacy.records.first?.id == record.id)
+        let fresh = ModelContext(container)
+        #expect(try fresh.fetch(FetchDescriptor<MaintenanceItem>()).filter { $0.kind == "personalMaintenance" }.count == 5)
+    }
+
+    @Test func weeklyChoresKeepCustomOrderAcrossEditsAndRejectCrossDayMoves() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let items = try MaintenanceStore.createBatch(titles: ["Zebra", "Apple", "Middle"], kind: .chores,
+            frequency: .weekly, weekday: 0, in: context)
+        let tuesday = try MaintenanceStore.create(title: "Tuesday", kind: .chores, frequency: .weekly, weekday: 1, in: context)
+        let record = try MaintenanceStore.record(items[0], on: day(23), now: day(25), calendar: calendar, in: context)
+        func ordered() throws -> [UUID] {
+            MaintenanceStore.chores(on: day(23), among: try context.fetch(FetchDescriptor<MaintenanceItem>()),
+                orders: try context.fetch(FetchDescriptor<WeeklyChoreOrder>()), calendar: calendar).map(\.id)
+        }
+        #expect(try ordered() == items.map(\.id))
+        #expect(try MaintenanceStore.moveWeeklyChore(items[2].id, to: items[0].id, in: context))
+        #expect(try ordered() == [items[2].id, items[0].id, items[1].id])
+        try MaintenanceStore.update(items[0], title: "Corrected typo", frequency: .weekly, weekday: 0, in: context)
+        #expect(try ordered() == [items[2].id, items[0].id, items[1].id])
+        #expect(items[0].records.first?.id == record.id)
+        #expect(!(try MaintenanceStore.moveWeeklyChore(tuesday.id, to: items[0].id, in: context)))
+        #expect(!(try MaintenanceStore.moveWeeklyChore(UUID(), to: items[0].id, in: context)))
+        #expect(try MaintenanceStore.moveWeeklyChore(items[2].id, to: items[1].id, in: context))
+        #expect(try ordered() == [items[0].id, items[1].id, items[2].id])
+        let appended = try MaintenanceStore.create(title: "AAA new", kind: .chores, frequency: .weekly, weekday: 0, in: context)
+        #expect(try ordered().last == appended.id)
+        try MaintenanceStore.delete(items[1], in: context)
+        #expect(try ordered() == [items[0].id, items[2].id, appended.id])
     }
 
     @Test func fixedSchedulesAndValidationRejectBadInputBeforeInserting() throws {
@@ -216,7 +273,7 @@ struct MaintenanceWorkflowTests {
         }
         var itemID: UUID!
         do {
-            let schema = Schema(versionedSchema: NightLoopSchemaV9.self)
+            let schema = Schema(versionedSchema: NightLoopSchemaV11.self)
             let configuration = ModelConfiguration("Migration", schema: schema, url: url, cloudKitDatabase: .none)
             let container = try ModelContainer(for: schema, migrationPlan: NightLoopMigrationPlan.self, configurations: configuration)
             let context = container.mainContext
@@ -231,7 +288,7 @@ struct MaintenanceWorkflowTests {
                                                    lastDate: recordDate, now: day(25), calendar: calendar, in: context)
             itemID = item.id
         }
-        let schema = Schema(versionedSchema: NightLoopSchemaV9.self)
+        let schema = Schema(versionedSchema: NightLoopSchemaV11.self)
         let configuration = ModelConfiguration("Migration", schema: schema, url: url, cloudKitDatabase: .none)
         let reopened = try ModelContainer(for: schema, migrationPlan: NightLoopMigrationPlan.self, configurations: configuration)
         let item = try #require(try reopened.mainContext.fetch(FetchDescriptor<MaintenanceItem>()).first)

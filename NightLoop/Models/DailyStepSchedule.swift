@@ -2,6 +2,7 @@ import Foundation
 import SwiftData
 
 struct DailyStepScheduleDraft: Equatable {
+    var details: [RoutineDetailDraft] = []
     var linkedCategory: RotatingCardCategory? = nil
     var weekdaysMask = RoutineSchedule.allDaysMask
     var variations = Array(repeating: "", count: 7)
@@ -39,5 +40,46 @@ extension DailyStepSchedule {
               values.indices.contains(weekday.rawValue) else { return nil }
         let text = values[weekday.rawValue].trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? nil : text
+    }
+}
+
+struct RoutineDetailDraft: Identifiable, Equatable {
+    var id = UUID()
+    var title: String
+    var weekdaysMask = RoutineSchedule.allDaysMask
+
+    static func parse(_ text: String) -> [RoutineDetailDraft] {
+        text.components(separatedBy: .newlines).compactMap { line in
+            let title = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            return title.isEmpty ? nil : RoutineDetailDraft(title: title)
+        }
+    }
+}
+
+extension NightLoopSchemaV10 {
+    @Model final class DailyRoutineDetails {
+        @Attribute(.unique) var stepID: UUID
+        var titles: [String]
+        var weekdayMasks: [Int]
+
+        init(stepID: UUID, details: [RoutineDetailDraft]) {
+            self.stepID = stepID
+            titles = details.map(\.title)
+            weekdayMasks = details.map(\.weekdaysMask)
+        }
+    }
+}
+
+typealias DailyRoutineDetails = NightLoopSchemaV10.DailyRoutineDetails
+
+extension DailyRoutineDetails {
+    var drafts: [RoutineDetailDraft] {
+        titles.enumerated().map { index, title in
+            RoutineDetailDraft(title: title, weekdaysMask: weekdayMasks.indices.contains(index) ? weekdayMasks[index] : RoutineSchedule.allDaysMask)
+        }
+    }
+
+    func titles(on date: Date, calendar: Calendar = .autoupdatingCurrent) -> [String] {
+        drafts.filter { RoutineSchedule.includes(date: date, mask: $0.weekdaysMask, calendar: calendar) }.map(\.title)
     }
 }

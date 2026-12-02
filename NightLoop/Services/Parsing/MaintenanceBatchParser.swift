@@ -44,7 +44,7 @@ enum MaintenanceBatchParser {
                 if let day = day(named: heading) {
                     frequency = .weekly
                     weekday = day.rawValue
-                    guard kind == .chores else { throw MaintenanceBatchError.invalidSchedule(line: index + 1) }
+                    guard kind.frequencies.contains(.weekly) else { throw MaintenanceBatchError.invalidSchedule(line: index + 1) }
                     line = parts.count == 2 ? String(parts[1]).trimmingCharacters(in: .whitespacesAndNewlines) : ""
                 } else if let matched = Self.frequency(named: heading) {
                     frequency = matched
@@ -66,7 +66,7 @@ enum MaintenanceBatchParser {
     }
 
     static func template(for kind: MaintenanceKind) -> String {
-        let days = kind == .chores ? RoutineWeekday.allCases.map(\.fullName) : []
+        let days = kind.frequencies.contains(.weekly) ? RoutineWeekday.allCases.map(\.fullName) : []
         let frequencies = kind.frequencies.filter { $0 != .weekly }.map(\.title)
         return (days + frequencies).map { "\($0):\n" }.joined(separator: "\n")
     }

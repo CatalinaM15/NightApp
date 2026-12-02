@@ -60,7 +60,18 @@ enum MaintenanceStore {
         }
         let date = try lastDate.map { try validatedDate($0, now: now, calendar: calendar) }
         let items = normalized.map { MaintenanceItem(title: $0.title, kind: kind, frequency: $0.frequency, weekday: $0.weekday) }
+        let existingItems = try context.fetch(FetchDescriptor<MaintenanceItem>())
+        let orders = try context.fetch(FetchDescriptor<WeeklyChoreOrder>())
         try context.transaction {
+            for day in Set(items.filter { $0.frequency == MaintenanceFrequency.weekly.rawValue }.compactMap(\.weekday)) {
+                let existingIDs = existingItems.filter { $0.weekday == day && $0.frequency == MaintenanceFrequency.weekly.rawValue }
+                    .map(\.id).sorted { $0.uuidString < $1.uuidString }
+                let savedIDs = orders.first { $0.weekday == day }?.itemIDs ?? []
+                let ordered = savedIDs + existingIDs.filter { !savedIDs.contains($0) }
+                let added = items.filter { $0.weekday == day && $0.frequency == MaintenanceFrequency.weekly.rawValue }.map(\.id)
+                if let order = orders.first(where: { $0.weekday == day }) { order.itemIDs = ordered + added }
+                else { context.insert(WeeklyChoreOrder(weekday: day, itemIDs: ordered + added)) }
+            }
             for item in items {
                 context.insert(item)
                 if let date { context.insert(MaintenanceRecord(date: date, item: item)) }
@@ -116,22 +127,57 @@ enum MaintenanceStore {
     }
 
     static func delete(_ item: MaintenanceItem, in context: ModelContext) throws {
-        context.delete(item)
-        try context.save()
+        let orders = try context.fetch(FetchDescriptor<WeeklyChoreOrder>())
+        try context.transaction {
+            for order in orders { order.itemIDs.removeAll { $0 == item.id } }
+            context.delete(item)
+            try context.save()
+        }
     }
 
-    static func chores(on date: Date, among items: [MaintenanceItem], calendar: Calendar = .autoupdatingCurrent) -> [MaintenanceItem] {
+    static func chores(on date: Date, kind: MaintenanceKind = .chores, among items: [MaintenanceItem], orders: [WeeklyChoreOrder] = [], calendar: Calendar = .autoupdatingCurrent) -> [MaintenanceItem] {
         guard let weekday = RoutineWeekday(calendarWeekday: calendar.component(.weekday, from: date)) else { return [] }
+        return weeklyChores(for: weekday.rawValue, kind: kind, among: items, orders: orders)
+    }
+
+    static func weeklyChores(for weekday: Int, kind: MaintenanceKind = .chores, among items: [MaintenanceItem], orders: [WeeklyChoreOrder]) -> [MaintenanceItem] {
+        guard kind.frequencies.contains(.weekly) else { return [] }
+        let ids = orders.first { $0.weekday == weekday }?.itemIDs ?? []
+        let ranks = Dictionary(ids.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: min)
         return items.filter {
-            $0.kind == MaintenanceKind.chores.rawValue && $0.frequency == MaintenanceFrequency.weekly.rawValue && $0.weekday == weekday.rawValue
-        }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+            $0.kind == kind.rawValue && $0.frequency == MaintenanceFrequency.weekly.rawValue && $0.weekday == weekday
+        }.sorted {
+            let left = ranks[$0.id] ?? Int.max
+            let right = ranks[$1.id] ?? Int.max
+            return left == right ? $0.id.uuidString < $1.id.uuidString : left < right
+        }
+    }
+
+    @discardableResult
+    static func moveWeeklyChore(_ sourceID: UUID, to targetID: UUID, in context: ModelContext) throws -> Bool {
+        let items = try context.fetch(FetchDescriptor<MaintenanceItem>())
+        guard sourceID != targetID, let sourceItem = items.first(where: { $0.id == sourceID }),
+              let day = sourceItem.weekday, let kind = MaintenanceKind(rawValue: sourceItem.kind) else { return false }
+        let orders = try context.fetch(FetchDescriptor<WeeklyChoreOrder>())
+        var ids = weeklyChores(for: day, kind: kind, among: items, orders: orders).map(\.id)
+        guard let source = ids.firstIndex(of: sourceID), let target = ids.firstIndex(of: targetID) else { return false }
+        ids.insert(ids.remove(at: source), at: target)
+        try context.transaction {
+            if let order = orders.first(where: { $0.weekday == day }) {
+                // Each category keeps its own relative order within the shared weekday record.
+                order.itemIDs = order.itemIDs.filter { !ids.contains($0) } + ids
+            }
+            else { context.insert(WeeklyChoreOrder(weekday: day, itemIDs: ids)) }
+            try context.save()
+        }
+        return true
     }
 
     static func setWeeklyCompletion(
         _ completed: Bool, for item: MaintenanceItem, on date: Date, now: Date = .now,
         calendar: Calendar = .autoupdatingCurrent, in context: ModelContext
     ) throws -> MaintenanceWeekChange {
-        guard item.kind == MaintenanceKind.chores.rawValue, item.frequency == MaintenanceFrequency.weekly.rawValue,
+        guard let kind = MaintenanceKind(rawValue: item.kind), kind == .chores, item.frequency == MaintenanceFrequency.weekly.rawValue,
               let range = calendar.weekRange(containing: date) else { throw MaintenanceStoreError.invalidSchedule }
         if completed {
             guard !item.isRecordedThisWeek(on: date, calendar: calendar) else { return MaintenanceWeekChange() }

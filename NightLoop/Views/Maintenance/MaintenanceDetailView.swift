@@ -27,9 +27,9 @@ struct MaintenanceDetailView: View {
                 Spacer()
                 Button("Edit", systemImage: "pencil") { showsEditor = true }
             }
-            Text(kind == .chores ? item.elapsedText(on: .now) : "Last visit: \(item.elapsedText(on: .now))")
+            Text(kind != .doctorVisits ? item.elapsedText(on: .now) : "Last visit: \(item.elapsedText(on: .now))")
                 .font(.subheadline)
-            DatePicker(kind == .chores ? "Completed on" : "Visit date", selection: $recordDate, in: ...Date.now, displayedComponents: .date)
+            DatePicker(kind != .doctorVisits ? "Completed on" : "Visit date", selection: $recordDate, in: ...Date.now, displayedComponents: .date)
             Button(kind.recordAction, systemImage: "checkmark.circle") { record() }
                 .disabled(item.isRecorded(on: recordDate))
             Text("History").font(.headline)
@@ -92,7 +92,7 @@ struct MaintenanceDetailView: View {
         do {
             let record = try MaintenanceStore.record(item, on: recordDate, in: modelContext)
             let recordID = record.id
-            undoCoordinator.offer(message: kind == .chores ? "Recorded \(item.title)" : "Recorded visit to \(item.title)") {
+            undoCoordinator.offer(message: kind != .doctorVisits ? "Recorded \(item.title)" : "Recorded visit to \(item.title)") {
                 do { try MaintenanceStore.removeRecord(id: recordID, in: modelContext) }
                 catch { errorMessage = error.localizedDescription }
             }

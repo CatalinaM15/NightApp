@@ -6,20 +6,23 @@ struct DailyCareView: View {
     @Query private var routines: [Routine]
     @Query private var groups: [DailyCareStepGroup]
     @Query private var schedules: [DailyStepSchedule]
+    @Query private var routineDetails: [DailyRoutineDetails]
     @Query private var activityLinks: [DailyStepActivityLink]
     @Query(sort: \CardOption.sortOrder) private var options: [CardOption]
     @Query private var history: [SlotSelectionHistory]
+    @Query private var choreOrders: [WeeklyChoreOrder]
     @Query private var maintenance: [MaintenanceItem]
     let date: Date
     @ObservedObject var undoCoordinator: CompletionUndoCoordinator
     @State private var isExpanded = false
+    @State private var selectedDetailStep: NightRoutineStep?
     @State private var showsEditor = false
     @State private var selectedCategory: RotatingCardCategory?
     @State private var selectedChore: MaintenanceItem?
     @State private var choreToUncheck: MaintenanceItem?
     @State private var errorMessage: String?
 
-    private let linkedCategories: [RotatingCardCategory] = [.exercise, .bodyCare]
+    private let linkedCategories: [RotatingCardCategory] = [.exercise, .bodyCare, .hobby]
     private var routine: Routine? { TodayCardsStore.routine(forSlot: 4, in: routines) }
     private var orderedSteps: [NightRoutineStep] { routine?.steps.sorted { $0.order < $1.order } ?? [] }
     private var visibleSteps: [NightRoutineStep] {
@@ -30,11 +33,9 @@ struct DailyCareView: View {
             !visibleSteps.contains { DailyStepActivityLink.category(for: $0, in: activityLinks) == category }
         }
     }
-    private var chores: [MaintenanceItem] { MaintenanceStore.chores(on: date, among: maintenance) }
+    private var chores: [MaintenanceItem] { MaintenanceStore.chores(on: date, among: maintenance, orders: choreOrders) }
     private var completedCount: Int {
-        visibleSteps.filter { stepIsComplete($0) }.count +
-        unplacedCategories.filter { selection(for: $0)?.completedAt != nil }.count +
-        chores.filter { $0.isRecordedThisWeek(on: date) }.count
+        visibleSteps.filter { stepIsComplete($0) }.count
     }
     private var resolutionID: String {
         "\(CivilDay(date: date).key)-\(options.map { "\($0.id):\($0.scheduledWeekdaysMask)" }.joined())"
@@ -44,20 +45,23 @@ struct DailyCareView: View {
         DisclosureGroup(isExpanded: $isExpanded) {
             VStack(alignment: .leading, spacing: 16) {
                 if let routine {
-                    HStack {
-                        Spacer()
-                        Button("Edit Daily", systemImage: "pencil") { showsEditor = true }
-                            .buttonStyle(.borderless)
+                    let visiblePeriods = DailyCarePeriod.allCases.filter { period in
+                        visibleSteps.contains { DailyCareStepGroup.period(for: $0.id, in: groups) == period }
                     }
-                    ForEach(DailyCarePeriod.allCases) { period in
+                    if visiblePeriods.isEmpty {
+                        HStack {
+                            Spacer()
+                            editDailyButton
+                        }
+                    }
+                    ForEach(visiblePeriods) { period in
                         let steps = visibleSteps.filter { DailyCareStepGroup.period(for: $0.id, in: groups) == period }
                         if !steps.isEmpty {
                             VStack(alignment: .leading, spacing: 8) {
                                 HStack {
                                     Text(period.title).font(.subheadline.weight(.semibold))
                                     Spacer()
-                                    Text("\(steps.filter { stepIsComplete($0) }.count)/\(steps.count)")
-                                        .font(.caption).foregroundStyle(JournalPalette.paperSecondaryInk)
+                                    if period == visiblePeriods.first { editDailyButton }
                                 }
                                 ForEach(steps) { step in stepRow(step, in: routine) }
                             }
@@ -75,7 +79,13 @@ struct DailyCareView: View {
                     Divider()
                     Text("For today").font(.subheadline.weight(.semibold))
                     ForEach(unplacedCategories) { category in activityRow(category) }
-                    ForEach(chores) { chore in choreRow(chore) }
+                    if !chores.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Chores").font(.subheadline.weight(.semibold))
+                            ForEach(chores) { chore in choreRow(chore) }
+                        }
+                    }
+
                 }
             }
             .padding(.top, 12)
@@ -83,11 +93,12 @@ struct DailyCareView: View {
             HStack {
                 Label("Daily", systemImage: "heart.text.square").font(JournalTypography.sectionTitle)
                 Spacer()
-                Text("\(completedCount) of \(visibleSteps.count + unplacedCategories.count + chores.count) complete")
+                Text("\(completedCount) of \(visibleSteps.count) complete")
                     .font(.caption).foregroundStyle(JournalPalette.paperSecondaryInk)
             }
             .contentShape(Rectangle())
         }
+        .disclosureGroupStyle(DailyDisclosureStyle())
         .padding(16)
         .foregroundStyle(JournalPalette.paperInk)
         .journalCard()
@@ -100,8 +111,12 @@ struct DailyCareView: View {
             } catch { errorMessage = error.localizedDescription }
         }
         .sheet(isPresented: $showsEditor) { editor }
+        .sheet(item: $selectedDetailStep) { step in
+            RoutineDetailsSheet(title: step.title, date: date,
+                items: routineDetails.first { $0.stepID == step.id }?.titles(on: date) ?? [])
+        }
         .sheet(item: $selectedChore) { chore in
-            MaintenanceDetailView(item: chore, kind: .chores, undoCoordinator: undoCoordinator)
+            MaintenanceDetailView(item: chore, kind: MaintenanceKind(rawValue: chore.kind) ?? .chores, undoCoordinator: undoCoordinator)
         }
         .popover(item: $selectedCategory, arrowEdge: .bottom) { category in
             RotatingCardPicker(category: category, date: date, options: options, history: history) { option in
@@ -129,12 +144,18 @@ struct DailyCareView: View {
         } message: { Text(errorMessage ?? "Please try again.") }
     }
 
+    private var editDailyButton: some View {
+        Button("Edit Daily", systemImage: "pencil") { showsEditor = true }
+            .buttonStyle(.borderless)
+    }
+
     @ViewBuilder private var editor: some View {
         if let routine {
             RoutineEditorView(
                 title: "Edit Daily", initialTitle: "Daily", initialIcon: routine.iconName, initialIsGrouped: true,
                 initialSteps: orderedSteps.map { step in
                     var schedule = DailyStepSchedule.draft(for: step.id, in: schedules)
+                    schedule.details = routineDetails.first { $0.stepID == step.id }?.drafts ?? []
                     schedule.linkedCategory = DailyStepActivityLink.category(for: step, in: activityLinks)
                     return RoutineStepDraft(id: step.id, title: step.title, carePeriod: DailyCareStepGroup.period(for: step.id, in: groups),
                                             dailySchedule: schedule)
@@ -164,16 +185,43 @@ struct DailyCareView: View {
             }
         } else {
             let completed = stepIsComplete(step)
-            Toggle(isOn: Binding(get: { completed }, set: { setCompletion($0, for: step, in: routine) })) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(step.title)
-                    if let variation = DailyStepSchedule.variation(for: step.id, on: date, in: schedules) {
-                        Text(variation).font(.caption)
+            Group {
+                if routineDetails.contains(where: { $0.stepID == step.id && !$0.titles.isEmpty }) {
+                    HStack(spacing: 8) {
+                        Toggle(step.title, isOn: Binding(get: { completed }, set: { setCompletion($0, for: step, in: routine) }))
+                            .labelsHidden()
+                            .toggleStyle(.checkbox)
+                        Button { selectedDetailStep = step } label: {
+                            habitLabel(step, showsDetailsArrow: true)
+                            .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Opens routine details")
                     }
+                } else {
+                    Toggle(isOn: Binding(get: { completed }, set: { setCompletion($0, for: step, in: routine) })) {
+                        habitLabel(step)
+                    }
+                    .toggleStyle(.checkbox)
                 }
-                .foregroundStyle(completed ? JournalPalette.paperSecondaryInk : JournalPalette.paperInk)
             }
-            .toggleStyle(.checkbox)
+            .foregroundStyle(completed ? JournalPalette.paperSecondaryInk : JournalPalette.paperInk)
+        }
+    }
+
+    private func habitLabel(_ step: NightRoutineStep, showsDetailsArrow: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) {
+                Text(step.title)
+                if showsDetailsArrow {
+                    Image(systemName: "chevron.right").font(.caption)
+                        .accessibilityHidden(true)
+                }
+            }
+            if let variation = DailyStepSchedule.variation(for: step.id, on: date, in: schedules) {
+                Text(variation).font(.caption)
+            }
         }
     }
 
@@ -183,6 +231,7 @@ struct DailyCareView: View {
 
     private func activityRow(_ category: RotatingCardCategory, title: String? = nil) -> some View {
         let selected = selection(for: category)
+        let completed = selected?.completedAt != nil
         return Toggle(isOn: Binding(
             get: { selected?.completedAt != nil },
             set: { completed in
@@ -192,11 +241,13 @@ struct DailyCareView: View {
         )) {
             HStack(spacing: 10) {
                 Text(title ?? category.title).font(.body).frame(width: 100, alignment: .leading)
+                    .foregroundStyle(completed ? JournalPalette.paperSecondaryInk : JournalPalette.paperInk)
                 Button(selected?.optionName ?? "Choose activity") { selectedCategory = category }
                     .buttonStyle(.borderless)
                     .font(.body)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .help("Choose or change \(category.title.lowercased())")
+                    .foregroundStyle(completed ? JournalPalette.paperSecondaryInk : JournalPalette.paperInk)
             }
         }
         .toggleStyle(.checkbox)
@@ -204,26 +255,25 @@ struct DailyCareView: View {
     }
 
     private func choreRow(_ chore: MaintenanceItem) -> some View {
-        HStack(spacing: 10) {
-            Toggle("Complete \(chore.title)", isOn: Binding(
-                get: { chore.isRecordedThisWeek(on: date) },
-                set: { completed in
-                    let range = Calendar.autoupdatingCurrent.weekRange(containing: date)
-                    let count = chore.records.filter { record in range.map { $0.contains(record.date) } ?? false }.count
-                    if !completed && count > 1 { choreToUncheck = chore }
-                    else { setChoreCompletion(completed, chore: chore) }
-                }
-            ))
-            .labelsHidden()
-            .toggleStyle(.checkbox)
-            Text("Chores").font(.body).frame(width: 100, alignment: .leading)
-                .opacity(chore.id == chores.first?.id ? 1 : 0)
+        let completed = chore.isRecordedThisWeek(on: date)
+        return Toggle(isOn: Binding(
+            get: { chore.isRecordedThisWeek(on: date) },
+            set: { completed in
+                let range = Calendar.autoupdatingCurrent.weekRange(containing: date)
+                let count = chore.records.filter { record in range.map { $0.contains(record.date) } ?? false }.count
+                if !completed && count > 1 { choreToUncheck = chore }
+                else { setChoreCompletion(completed, chore: chore) }
+            }
+        )) {
             Button(chore.title) { selectedChore = chore }
-                .buttonStyle(.plain)
+                .buttonStyle(.borderless)
                 .font(.body)
+                .foregroundStyle(completed ? JournalPalette.paperSecondaryInk : JournalPalette.paperInk)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .help("View chore details and history")
         }
+        .toggleStyle(.checkbox)
+        .accessibilityLabel(chore.title)
     }
 
     private func setChoreCompletion(_ completed: Bool, chore: MaintenanceItem) {
@@ -252,5 +302,64 @@ struct DailyCareView: View {
     private func updateCompletion(_ completed: Bool, for step: NightRoutineStep, in routine: Routine, on date: Date) throws {
         if completed { _ = try RoutineGroupCompletionStore.complete(step, in: routine, at: date, in: modelContext) }
         else { try RoutineGroupCompletionStore.uncomplete(step, in: routine, at: date, in: modelContext) }
+    }
+}
+
+private struct DailyDisclosureStyle: DisclosureGroupStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                var transaction = Transaction(animation: nil)
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { configuration.isExpanded.toggle() }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: configuration.isExpanded ? "chevron.down" : "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .accessibilityHidden(true)
+                    configuration.label
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(configuration.isExpanded ? "Expanded" : "Collapsed")
+            if configuration.isExpanded {
+                configuration.content
+            }
+        }
+    }
+}
+
+private struct RoutineDetailsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let title: String
+    let date: Date
+    let items: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(title).font(.title2.weight(.semibold))
+            Text(date.formatted(.dateTime.weekday(.wide))).foregroundStyle(.secondary)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if items.isEmpty {
+                        Text("No routine details for this day.").foregroundStyle(.secondary)
+                    }
+                    ForEach(Array(items.enumerated()), id: \.offset) { _, title in
+                        Text(title).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
+            .frame(maxHeight: 340)
+            HStack {
+                Spacer()
+                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+        }
+        .padding(24)
+        .frame(width: 400)
+        .foregroundStyle(Color.primary)
+        .background(.background)
     }
 }

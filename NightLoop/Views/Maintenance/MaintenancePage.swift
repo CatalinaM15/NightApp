@@ -3,6 +3,7 @@ import SwiftUI
 
 struct MaintenancePage: View {
     @Query(sort: \MaintenanceItem.title) private var items: [MaintenanceItem]
+    @Query private var choreOrders: [WeeklyChoreOrder]
     let kind: MaintenanceKind
     let date: Date
     @ObservedObject var undoCoordinator: CompletionUndoCoordinator
@@ -18,7 +19,13 @@ struct MaintenancePage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 HStack {
-                    Button("Home", systemImage: "chevron.left", action: close).buttonStyle(.plain)
+                    Button(action: close) {
+                        Label("Home", systemImage: "chevron.left")
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                     Spacer()
                     Button("Add \(kind.itemName)", systemImage: "plus") {
                         newFrequency = .monthly
@@ -27,6 +34,20 @@ struct MaintenancePage: View {
                     .buttonStyle(.plain)
                 }
                 Label(kind.title, systemImage: kind.iconName).font(JournalTypography.journalTitle)
+                if kind == .personalMaintenance {
+                    let legacy = matchingItems.filter { $0.frequency == MaintenanceFrequency.weekly.rawValue }
+                    if !legacy.isEmpty {
+                        JournalSection(title: "Choose a frequency", systemImage: "calendar") {
+                            Text("Edit these existing tasks to choose a monthly or longer frequency.")
+                                .font(.caption).foregroundStyle(JournalPalette.paperSecondaryInk)
+                            ForEach(legacy) { item in
+                                MaintenanceItemRow(item: item, kind: kind, date: date, undoCoordinator: undoCoordinator) {
+                                    selectedItem = item
+                                }
+                            }
+                        }
+                    }
+                }
                 ForEach(kind.frequencies) { frequency in
                     JournalSection(title: frequency.title, systemImage: frequency == .weekly ? "calendar" : "clock") {
                         if frequency == .weekly {
@@ -62,18 +83,18 @@ struct MaintenancePage: View {
             MaintenanceDetailView(item: item, kind: kind, undoCoordinator: undoCoordinator)
         }
         .sheet(item: $selectedDay) { day in
-            WeeklyChoreDayView(weekday: day, date: date, undoCoordinator: undoCoordinator)
+            WeeklyChoreDayView(kind: kind, weekday: day, date: date, undoCoordinator: undoCoordinator)
         }
     }
 
     private var weeklySchedule: some View {
         VStack(spacing: 8) {
             ForEach(RoutineWeekday.allCases) { day in
-                let entries = matchingItems.filter { $0.frequency == MaintenanceFrequency.weekly.rawValue && $0.weekday == day.rawValue }
+                let entries = MaintenanceStore.weeklyChores(for: day.rawValue, kind: kind, among: matchingItems, orders: choreOrders)
                 Button { selectedDay = day } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text(day.fullName).font(.caption.weight(.semibold)).frame(width: 80, alignment: .leading)
-                        Text(entries.isEmpty ? "No chores" : entries.map(\.title).joined(separator: ", "))
+                        Text(entries.isEmpty ? "No tasks" : entries.map(\.title).joined(separator: ", "))
                             .font(.caption)
                             .foregroundStyle(entries.isEmpty ? JournalPalette.paperSecondaryInk : JournalPalette.paperInk)
                             .lineLimit(1)
@@ -84,23 +105,27 @@ struct MaintenancePage: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("View chores for \(day.fullName)")
+                .help("View tasks for \(day.fullName)")
             }
         }
     }
 }
 
 private struct WeeklyChoreDayView: View {
+    @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
-    @Query(sort: \MaintenanceItem.title) private var items: [MaintenanceItem]
+    @Query private var items: [MaintenanceItem]
+    @Query private var choreOrders: [WeeklyChoreOrder]
+    let kind: MaintenanceKind
     let weekday: RoutineWeekday
     let date: Date
     @ObservedObject var undoCoordinator: CompletionUndoCoordinator
+    @State private var errorMessage: String?
     @State private var showsNewItem = false
     @State private var selectedItem: MaintenanceItem?
 
     private var chores: [MaintenanceItem] {
-        items.filter { $0.kind == MaintenanceKind.chores.rawValue && $0.frequency == MaintenanceFrequency.weekly.rawValue && $0.weekday == weekday.rawValue }
+        MaintenanceStore.weeklyChores(for: weekday.rawValue, kind: kind, among: items, orders: choreOrders)
     }
 
     var body: some View {
@@ -112,17 +137,40 @@ private struct WeeklyChoreDayView: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    if chores.isEmpty { Text("No chores for this day yet.").foregroundStyle(.secondary) }
+                    if chores.isEmpty { Text("No tasks for this day yet.").foregroundStyle(.secondary) }
                     ForEach(chores) { item in
-                        MaintenanceItemRow(item: item, kind: .chores, date: date, undoCoordinator: undoCoordinator) {
-                            selectedItem = item
+                        HStack(spacing: 10) {
+                            Image(systemName: "line.3.horizontal")
+                                .foregroundStyle(.secondary)
+                                .frame(width: 24, height: 32)
+                                .contentShape(Rectangle())
+                                .draggable(item.id.uuidString)
+                                .help("Drag to reorder")
+                                .accessibilityLabel("Reorder \(item.title)")
+                                .accessibilityAdjustableAction { direction in
+                                    guard let index = chores.firstIndex(where: { $0.id == item.id }) else { return }
+                                    let target = direction == .increment ? index + 1 : index - 1
+                                    guard chores.indices.contains(target) else { return }
+                                    do { _ = try MaintenanceStore.moveWeeklyChore(item.id, to: chores[target].id, in: modelContext) }
+                                    catch { errorMessage = error.localizedDescription }
+                                }
+                            MaintenanceItemRow(item: item, kind: kind, date: date, undoCoordinator: undoCoordinator) {
+                                selectedItem = item
+                            }
+                        }
+                        .contentShape(Rectangle())
+                        .dropDestination(for: String.self) { values, _ in
+                            guard let value = values.first, let id = UUID(uuidString: value) else { return false }
+                            do { return try MaintenanceStore.moveWeeklyChore(id, to: item.id, in: modelContext) }
+                            catch { errorMessage = error.localizedDescription; return false }
                         }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(maxHeight: 360)
-            Button("Add Chore", systemImage: "plus") { showsNewItem = true }
+            if let errorMessage { Text(errorMessage).font(.caption).foregroundStyle(.red) }
+            Button("Add \(kind.itemName)", systemImage: "plus") { showsNewItem = true }
             if let message = undoCoordinator.message {
                 UndoToast(message: message, undo: undoCoordinator.undo)
             }
@@ -132,10 +180,10 @@ private struct WeeklyChoreDayView: View {
         .foregroundStyle(Color.primary)
         .background(.background)
         .sheet(isPresented: $showsNewItem) {
-            MaintenanceEditorView(kind: .chores, initialFrequency: .weekly, initialWeekday: weekday.rawValue)
+            MaintenanceEditorView(kind: kind, initialFrequency: .weekly, initialWeekday: weekday.rawValue)
         }
         .sheet(item: $selectedItem) { item in
-            MaintenanceDetailView(item: item, kind: .chores, undoCoordinator: undoCoordinator)
+            MaintenanceDetailView(item: item, kind: kind, undoCoordinator: undoCoordinator)
         }
     }
 }
@@ -147,6 +195,7 @@ private struct MaintenanceItemRow: View {
     let date: Date
     @ObservedObject var undoCoordinator: CompletionUndoCoordinator
     let open: () -> Void
+    @State private var showsEditor = false
     @State private var errorMessage: String?
 
     private var isWeekly: Bool { item.frequency == MaintenanceFrequency.weekly.rawValue }
@@ -160,7 +209,7 @@ private struct MaintenanceItemRow: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(item.title).multilineTextAlignment(.leading)
                     if !isWeekly {
-                        Text(kind == .chores ? item.elapsedText(on: date) : "Last visit: \(item.elapsedText(on: date))")
+                        Text(kind != .doctorVisits ? item.elapsedText(on: date) : "Last visit: \(item.elapsedText(on: date))")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -169,6 +218,10 @@ private struct MaintenanceItemRow: View {
             }
             .buttonStyle(.plain)
             .help("Edit or view history for \(item.title)")
+            Button("Edit", systemImage: "pencil") { showsEditor = true }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .help("Edit \(item.title)")
             if kind == .doctorVisits {
                 Button("Record Visit", action: open).buttonStyle(.borderless)
             } else {
@@ -186,6 +239,7 @@ private struct MaintenanceItemRow: View {
                 .disabled(completed)
             }
         }
+        .sheet(isPresented: $showsEditor) { MaintenanceEditorView(kind: kind, item: item) }
         .alert("Could Not Record Completion", isPresented: Binding(
             get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
         )) {

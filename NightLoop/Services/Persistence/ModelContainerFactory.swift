@@ -3,7 +3,7 @@ import SwiftData
 @MainActor
 enum ModelContainerFactory {
     static func makeContainer(inMemory: Bool = false) throws -> ModelContainer {
-        let schema = Schema(versionedSchema: NightLoopSchemaV9.self)
+        let schema = Schema(versionedSchema: NightLoopSchemaV11.self)
         let configuration = ModelConfiguration(
             "NightLoopLocal",
             schema: schema,

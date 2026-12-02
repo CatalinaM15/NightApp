@@ -260,9 +260,23 @@ enum NightLoopSchemaV9: VersionedSchema {
     }
 }
 
+enum NightLoopSchemaV10: VersionedSchema {
+    static var versionIdentifier = Schema.Version(10, 0, 0)
+    static var models: [any PersistentModel.Type] {
+        NightLoopSchemaV9.models + [DailyRoutineDetails.self]
+    }
+}
+
+enum NightLoopSchemaV11: VersionedSchema {
+    static var versionIdentifier = Schema.Version(11, 0, 0)
+    static var models: [any PersistentModel.Type] {
+        NightLoopSchemaV10.models + [WeeklyChoreOrder.self]
+    }
+}
+
 enum NightLoopMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [NightLoopSchemaV1.self, NightLoopSchemaV2.self, NightLoopSchemaV3.self, NightLoopSchemaV4.self, NightLoopSchemaV5.self, NightLoopSchemaV6.self, NightLoopSchemaV7.self, NightLoopSchemaV8.self, NightLoopSchemaV9.self]
+        [NightLoopSchemaV1.self, NightLoopSchemaV2.self, NightLoopSchemaV3.self, NightLoopSchemaV4.self, NightLoopSchemaV5.self, NightLoopSchemaV6.self, NightLoopSchemaV7.self, NightLoopSchemaV8.self, NightLoopSchemaV9.self, NightLoopSchemaV10.self, NightLoopSchemaV11.self]
     }
     static var stages: [MigrationStage] {
         [
@@ -273,7 +287,9 @@ enum NightLoopMigrationPlan: SchemaMigrationPlan {
             .lightweight(fromVersion: NightLoopSchemaV5.self, toVersion: NightLoopSchemaV6.self),
             .lightweight(fromVersion: NightLoopSchemaV6.self, toVersion: NightLoopSchemaV7.self),
             .lightweight(fromVersion: NightLoopSchemaV7.self, toVersion: NightLoopSchemaV8.self),
-            .lightweight(fromVersion: NightLoopSchemaV8.self, toVersion: NightLoopSchemaV9.self)
+            .lightweight(fromVersion: NightLoopSchemaV8.self, toVersion: NightLoopSchemaV9.self),
+            .lightweight(fromVersion: NightLoopSchemaV9.self, toVersion: NightLoopSchemaV10.self),
+            .lightweight(fromVersion: NightLoopSchemaV10.self, toVersion: NightLoopSchemaV11.self)
         ]
     }
 }

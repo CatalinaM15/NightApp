@@ -20,6 +20,61 @@ struct DailyOverviewTests {
         return try #require(try context.fetch(FetchDescriptor<Routine>()).first { $0.cardSlot == 4 })
     }
 
+    @Test func routineDetailsSaveFilterAndDoNotAffectCompletion() throws {
+        let container = try ModelContainerFactory.makeContainer(inMemory: true)
+        let context = container.mainContext
+        let routine = try daily(in: context)
+        var schedule = DailyStepScheduleDraft()
+        schedule.weekdaysMask = RoutineWeekday.monday.bit | RoutineWeekday.tuesday.bit
+        schedule.variations[1] = "Gentle routine today"
+        schedule.details = RoutineDetailDraft.parse(" Cleanser \n\nToner\r\nSPF ")
+        schedule.details[1].weekdaysMask = RoutineWeekday.monday.bit
+        let id = UUID()
+        try RoutineStore.update(routine, title: "Daily", iconName: routine.iconName, steps: [
+            RoutineStepDraft(id: id, title: "Skin care", carePeriod: .morning, dailySchedule: schedule)
+        ], in: context)
+        let stored = try #require(try context.fetch(FetchDescriptor<DailyRoutineDetails>()).first { $0.stepID == id })
+        #expect(stored.titles(on: date(23), calendar: calendar) == ["Cleanser", "Toner", "SPF"])
+        #expect(stored.titles(on: date(24), calendar: calendar) == ["Cleanser", "SPF"])
+        let savedSchedules = try context.fetch(FetchDescriptor<DailyStepSchedule>())
+        #expect(DailyStepSchedule.includes(id, on: date(24), in: savedSchedules, calendar: calendar))
+        #expect(!DailyStepSchedule.includes(id, on: date(25), in: savedSchedules, calendar: calendar))
+        #expect(DailyStepSchedule.variation(for: id, on: date(24), in: savedSchedules, calendar: calendar) == "Gentle routine today")
+        let step = try #require(routine.steps.first { $0.id == id })
+        _ = try RoutineGroupCompletionStore.complete(step, in: routine, at: date(24), calendar: calendar, in: context)
+        #expect(RoutineGroupCompletionStore.isComplete(step, on: date(24), calendar: calendar))
+        #expect(stored.titles.count == 3)
+        routine.activePeriodStartedDayKey = "2026-11-23"
+        let stats = WeeklyStatsCalculator.calculate(on: date(24), options: [], history: [], routines: [routine], calendar: calendar)
+        #expect(stats.dailyHabitsCompleted == 1)
+        // A caller without Daily metadata must preserve reference items.
+        try RoutineStore.update(routine, title: "Daily", iconName: routine.iconName,
+            steps: [RoutineStepDraft(id: id, title: "Renamed")], in: context)
+        #expect(stored.titles == ["Cleanser", "Toner", "SPF"])
+        var invalid = schedule
+        invalid.details[0].weekdaysMask = 0
+        #expect(throws: RoutineStoreError.invalidStepSchedule) {
+            try RoutineStore.update(routine, title: "Changed", iconName: routine.iconName,
+                steps: [RoutineStepDraft(id: id, title: "Changed", dailySchedule: invalid)], in: context)
+        }
+        #expect(step.title == "Renamed")
+        schedule.details = []
+        try RoutineStore.update(routine, title: "Daily", iconName: routine.iconName,
+            steps: [RoutineStepDraft(id: id, title: "Renamed", dailySchedule: schedule)], in: context)
+        #expect(try context.fetch(FetchDescriptor<DailyRoutineDetails>()).isEmpty)
+        schedule.details = RoutineDetailDraft.parse("SPF\nCleanser")
+        try RoutineStore.update(routine, title: "Daily", iconName: routine.iconName,
+            steps: [RoutineStepDraft(id: id, title: "Renamed", dailySchedule: schedule)], in: context)
+        #expect(try context.fetch(FetchDescriptor<DailyRoutineDetails>()).first?.titles == ["SPF", "Cleanser"])
+        try RoutineStore.update(routine, title: "Daily", iconName: routine.iconName,
+            steps: [RoutineStepDraft(title: "Replacement", dailySchedule: DailyStepScheduleDraft())], in: context)
+        #expect(try context.fetch(FetchDescriptor<DailyRoutineDetails>()).isEmpty)
+        context.insert(DailyRoutineDetails(stepID: UUID(), details: RoutineDetailDraft.parse("Orphan")))
+        try context.save()
+        try PersistenceMaintenance.removeOrphans(in: context)
+        #expect(try context.fetch(FetchDescriptor<DailyRoutineDetails>()).isEmpty)
+    }
+
     @Test func oldStepsAppearEveryDayAndVariationsFollowTheirWeekday() throws {
         let id = UUID()
         #expect(DailyStepSchedule.includes(id, on: date(23), in: [], calendar: calendar))
@@ -104,8 +159,12 @@ struct DailyOverviewTests {
         let activity = try TodayCardsStore.choose(option, category: .exercise, on: date(25), history: [], calendar: calendar, in: context)
         try TodayCardsStore.complete(activity, at: date(25), in: context)
         #expect(try RoutineCompletionStore.completion(for: routine, dayKey: CivilDay(date: date(25), calendar: calendar).key, in: context) == nil)
-        let stats = WeeklyStatsCalculator.calculate(on: date(25), options: [option], history: [activity], routines: [routine], calendar: calendar)
-        #expect(stats.dailyCareCompletedDays == 2)
+        routine.activePeriodStartedDayKey = CivilDay(date: date(23), calendar: calendar).key
+        let stats = WeeklyStatsCalculator.calculate(on: date(25), options: [option], history: [activity], routines: [routine],
+                                                   schedules: try context.fetch(FetchDescriptor<DailyStepSchedule>()), calendar: calendar)
+        #expect(stats.dailyHabitsCompleted == 2)
+        #expect(stats.dailyHabitsScheduled == 2)
+        #expect(stats.dailyCompletionRate == 1)
         #expect(stats.exerciseCompletedDays == 1)
         try RoutineGroupCompletionStore.uncomplete(steps[0], in: routine, at: date(23), calendar: calendar, in: context)
         #expect(try RoutineCompletionStore.completion(for: routine, dayKey: CivilDay(date: date(23), calendar: calendar).key, in: context) == nil)
@@ -230,7 +289,7 @@ struct DailyOverviewTests {
             context.insert(DailyStepSchedule(stepID: stepID, draft: schedule))
             try context.save()
         }
-        let schema = Schema(versionedSchema: NightLoopSchemaV9.self)
+        let schema = Schema(versionedSchema: NightLoopSchemaV11.self)
         let container = try ModelContainer(for: schema, migrationPlan: NightLoopMigrationPlan.self,
                                          configurations: ModelConfiguration("InlineActivity", schema: schema, url: url, cloudKitDatabase: .none))
         let context = container.mainContext
@@ -314,6 +373,24 @@ struct DailyOverviewTests {
         #expect(routine.steps.filter { DailyStepActivityLink.category(for: $0, in: links) == .exercise }.count == 1)
     }
 
+    @Test func hobbySelectionAndCompletionAreSharedWithItsCard() throws {
+        let container = try ModelContainerFactory.makeContainer(inMemory: true)
+        let context = container.mainContext
+        try TodayCardsStore.bootstrap(in: context)
+        let options = try context.fetch(FetchDescriptor<CardOption>())
+        let read = try #require(options.first { $0.category == "hobby" && $0.name == "Read" })
+        let paint = try #require(options.first { $0.category == "hobby" && $0.name == "Paint" })
+        let selected = try TodayCardsStore.choose(read, category: .hobby, on: date(25), history: [], calendar: calendar, in: context)
+        try TodayCardsStore.complete(selected, at: date(25), in: context)
+        let mirrored = try #require(try context.fetch(FetchDescriptor<SlotSelectionHistory>()).first { $0.category == "hobby" })
+        #expect(mirrored.id == selected.id)
+        #expect(mirrored.completedAt != nil)
+        let changed = try TodayCardsStore.choose(paint, category: .hobby, on: date(25), history: [], calendar: calendar, in: context)
+        #expect(changed.id == selected.id)
+        #expect(mirrored.optionName == "Paint")
+        #expect(mirrored.completedAt == nil)
+    }
+
     @Test func versionSevenMigrationPreservesExistingDataAndDefaultsStepsToEveryDay() throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -339,7 +416,7 @@ struct DailyOverviewTests {
             context.insert(DailyNote(date: date(23), text: "Keep note", calendar: calendar))
             try context.save()
         }
-        let schema = Schema(versionedSchema: NightLoopSchemaV9.self)
+        let schema = Schema(versionedSchema: NightLoopSchemaV11.self)
         let container = try ModelContainer(for: schema, migrationPlan: NightLoopMigrationPlan.self,
                                          configurations: ModelConfiguration("Daily", schema: schema, url: url, cloudKitDatabase: .none))
         let context = container.mainContext

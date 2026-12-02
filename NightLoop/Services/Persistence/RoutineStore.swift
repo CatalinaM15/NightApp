@@ -213,6 +213,16 @@ enum RoutineStore {
                 guard value.weekdaysMask != 0, value.weekdaysMask & ~RoutineSchedule.allDaysMask == 0,
                       value.variations.count == 7 else { throw RoutineStoreError.invalidStepSchedule }
                 value.variations = value.variations.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                for detail in value.details {
+                    guard !detail.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                          detail.weekdaysMask != 0,
+                          detail.weekdaysMask & ~RoutineSchedule.allDaysMask == 0 else { throw RoutineStoreError.invalidStepSchedule }
+                }
+                value.details = value.details.map { detail in
+                    var trimmed = detail
+                    trimmed.title = detail.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                    return trimmed
+                }
                 schedule = value
             }
             return RoutineStepDraft(id: draft.id, title: title, carePeriod: draft.carePeriod, dailySchedule: schedule)
@@ -233,8 +243,19 @@ enum RoutineStore {
         schedules.filter { removedIDs.contains($0.stepID) }.forEach(context.delete)
         let links = routine.cardSlot == 4 ? try context.fetch(FetchDescriptor<DailyStepActivityLink>()) : []
         links.filter { removedIDs.contains($0.stepID) }.forEach(context.delete)
+        let details = routine.cardSlot == 4 ? try context.fetch(FetchDescriptor<DailyRoutineDetails>()) : []
+        details.filter { removedIDs.contains($0.stepID) }.forEach(context.delete)
         for draft in drafts {
             guard let schedule = draft.dailySchedule, routine.cardSlot == 4 else { continue }
+            if let existing = details.first(where: { $0.stepID == draft.id }) {
+                if schedule.details.isEmpty { context.delete(existing) }
+                else {
+                    existing.titles = schedule.details.map(\.title)
+                    existing.weekdayMasks = schedule.details.map(\.weekdaysMask)
+                }
+            } else if !schedule.details.isEmpty {
+                context.insert(DailyRoutineDetails(stepID: draft.id, details: schedule.details))
+            }
             if let existing = links.first(where: { $0.stepID == draft.id }) {
                 existing.category = schedule.linkedCategory?.rawValue
             } else {

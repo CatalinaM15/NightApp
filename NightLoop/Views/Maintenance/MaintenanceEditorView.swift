@@ -20,19 +20,20 @@ struct MaintenanceEditorView: View {
         self.kind = kind
         self.item = item
         _title = State(initialValue: item?.title ?? "")
-        _frequency = State(initialValue: item.flatMap { MaintenanceFrequency(rawValue: $0.frequency) } ?? initialFrequency)
+        let savedFrequency = item.flatMap { MaintenanceFrequency(rawValue: $0.frequency) } ?? initialFrequency
+        _frequency = State(initialValue: kind.frequencies.contains(savedFrequency) ? savedFrequency : .monthly)
         _weekday = State(initialValue: item?.weekday ?? initialWeekday)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(isBatch ? "Batch Add \(kind == .chores ? "Chores" : "Doctors")" : "\(item == nil ? "Add" : "Edit") \(kind.itemName)")
+            Text(isBatch ? "Batch Add \(kind.pluralName)" : "\(item == nil ? "Add" : "Edit") \(kind.itemName)")
                 .font(.title2.weight(.semibold))
             if item == nil { Toggle("Batch add", isOn: $isBatch) }
             if isBatch {
                 Text(kind == .chores
-                     ? "Use day or frequency headings, then one chore per line. For example: Monday: followed by Laundry, or Monthly: followed by Clean oven."
-                     : "Add doctors under Monthly, Every 3 Months, Every 6 Months, and Yearly. All groups are saved together.")
+                     ? "Use day or frequency headings, then one task per line. For example: Monday: followed by a task, or Monthly: followed by another task."
+                     : "Add \(kind.pluralName.lowercased()) under Monthly, Every 3 Months, Every 6 Months, and Yearly. All groups are saved together.")
                     .font(.caption).foregroundStyle(.secondary)
                 Button("Insert Schedule Template") {
                     batchText = MaintenanceBatchParser.template(for: kind)
@@ -44,7 +45,7 @@ struct MaintenanceEditorView: View {
                     .frame(height: kind == .doctorVisits ? 180 : 140)
                     .border(Color.secondary.opacity(0.3))
                     .focused($nameFocused)
-                    .accessibilityLabel("\(kind == .chores ? "Chores" : "Doctors"), with schedule headings")
+                    .accessibilityLabel("\(kind.pluralName), with schedule headings")
                 if let parsingError {
                     Text(parsingError).font(.caption).foregroundStyle(.red)
                 } else if !batchEntries.isEmpty {
@@ -65,7 +66,7 @@ struct MaintenanceEditorView: View {
                     }
                 }
             } else {
-                TextField(kind == .chores ? "Chore name" : "Doctor or specialty", text: $title)
+                TextField(kind == .doctorVisits ? "Doctor or specialty" : "\(kind.itemName) name", text: $title)
                     .textFieldStyle(.roundedBorder)
                     .focused($nameFocused)
             }
@@ -82,12 +83,12 @@ struct MaintenanceEditorView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             if item == nil {
-                Toggle(kind == .chores ? "Add last completion date" : "Add last visit date", isOn: $recordsLastDate)
+                Toggle(kind != .doctorVisits ? "Add last completion date" : "Add last visit date", isOn: $recordsLastDate)
                 if recordsLastDate {
                     if isBatch {
                         Text("This date will be recorded for every entry.").font(.caption).foregroundStyle(.secondary)
                     }
-                    DatePicker(kind == .chores ? "Last done" : "Last visit", selection: $lastDate, in: ...Date.now, displayedComponents: .date)
+                    DatePicker(kind != .doctorVisits ? "Last done" : "Last visit", selection: $lastDate, in: ...Date.now, displayedComponents: .date)
                 }
             }
             if let errorMessage { Text(errorMessage).font(.caption).foregroundStyle(.red) }

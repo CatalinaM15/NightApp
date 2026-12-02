@@ -2,7 +2,7 @@ import Foundation
 
 struct BodyCareStat: Identifiable, Equatable {
     let optionName: String
-    let daysSinceLastPicked: Int?
+    let daysSinceLastCompleted: Int?
     var id: String { optionName }
 }
 
@@ -13,13 +13,27 @@ struct ExperimentWeeklyStat: Identifiable, Equatable {
     let streakDays: Int
 }
 
+struct DailyHabitStat: Identifiable, Equatable {
+    let date: Date
+    let completed: Int
+    let scheduled: Int
+    let isFuture: Bool
+    var id: Date { date }
+    var completionRate: Double { scheduled == 0 ? 0 : Double(completed) / Double(scheduled) }
+}
+
 struct WeeklyStatsSnapshot: Equatable {
     let weekStart: Date
     let weekEnd: Date
     let bodyCare: [BodyCareStat]
     let exerciseCompletedDays: Int
     let hobbiesDone: [String]
-    let dailyCareCompletedDays: Int
+    let dailyDays: [DailyHabitStat]
+    let dailyHabitsCompleted: Int
+    let dailyHabitsScheduled: Int
+    var dailyCompletionRate: Double {
+        dailyHabitsScheduled == 0 ? 0 : Double(dailyHabitsCompleted) / Double(dailyHabitsScheduled)
+    }
     let experiments: [ExperimentWeeklyStat]
 }
 
@@ -30,6 +44,8 @@ enum WeeklyStatsCalculator {
         options: [CardOption],
         history: [SlotSelectionHistory],
         routines: [Routine],
+        schedules: [DailyStepSchedule] = [],
+        activityLinks: [DailyStepActivityLink] = [],
         calendar inputCalendar: Calendar = .autoupdatingCurrent
     ) -> WeeklyStatsSnapshot {
         let calendar = inputCalendar
@@ -44,13 +60,16 @@ enum WeeklyStatsCalculator {
             let latest = history
                 .filter {
                     $0.category == RotatingCardCategory.bodyCare.rawValue &&
-                    $0.optionName == option.name && $0.date <= today
+                    $0.optionName == option.name
                 }
-                .max { $0.date < $1.date }
+                .compactMap(\.completedAt)
+                .map { calendar.startOfDay(for: $0) }
+                .filter { $0 <= today }
+                .max()
             let days = latest.flatMap {
-                calendar.dateComponents([.day], from: calendar.startOfDay(for: $0.date), to: today).day
+                calendar.dateComponents([.day], from: $0, to: today).day
             }
-            return BodyCareStat(optionName: option.name, daysSinceLastPicked: days)
+            return BodyCareStat(optionName: option.name, daysSinceLastCompleted: days)
         }
 
         let completedThisWeek: (RotatingCardCategory) -> [SlotSelectionHistory] = { category in
@@ -63,7 +82,19 @@ enum WeeklyStatsCalculator {
         let hobbies = Array(Set(completedThisWeek(.hobby).map(\.optionName))).sorted()
 
         let dailyCare = TodayCardsStore.routine(forSlot: 4, in: routines)
-        let dailyDays = dailyCare.map { completedDays(for: $0, from: weekStart, to: weekEndExclusive, calendar: calendar) } ?? 0
+        // shortcut: Past days use the current habit schedule; snapshot daily plans if historical schedule edits must be preserved.
+        let habits = dailyCare?.steps.filter { DailyStepActivityLink.category(for: $0, in: activityLinks) == nil } ?? []
+        let dailyDays: [DailyHabitStat] = (0..<7).compactMap { offset in
+            guard let day = calendar.date(byAdding: .day, value: offset, to: weekStart) else { return nil }
+            guard day <= today, let dailyCare,
+                  CivilDay(date: day, calendar: calendar).key >= dailyCare.activePeriodStartedDayKey,
+                  dailyCare.isScheduled(on: day, calendar: calendar) else {
+                return DailyHabitStat(date: day, completed: 0, scheduled: 0, isFuture: day > today)
+            }
+            let scheduled = habits.filter { DailyStepSchedule.includes($0.id, on: day, in: schedules, calendar: calendar) }
+            let completed = scheduled.filter { RoutineGroupCompletionStore.isComplete($0, on: day, calendar: calendar) }.count
+            return DailyHabitStat(date: day, completed: completed, scheduled: scheduled.count, isFuture: false)
+        }
         let experiments = routines
             .filter { (5...7).contains($0.cardSlot ?? 0) }
             .sorted { ($0.cardSlot ?? 0) < ($1.cardSlot ?? 0) }
@@ -82,7 +113,9 @@ enum WeeklyStatsCalculator {
             bodyCare: bodyStats,
             exerciseCompletedDays: exerciseDays,
             hobbiesDone: hobbies,
-            dailyCareCompletedDays: dailyDays,
+            dailyDays: dailyDays,
+            dailyHabitsCompleted: dailyDays.reduce(0) { $0 + $1.completed },
+            dailyHabitsScheduled: dailyDays.reduce(0) { $0 + $1.scheduled },
             experiments: experiments
         )
     }

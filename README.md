@@ -12,9 +12,12 @@ An expandable checklist organized into **Morning, Afternoon, and Night**.
 
 - Schedule steps for every day or selected weekdays.
 - Add optional weekday variations beneath a step’s title.
+- Use Edit Daily → Schedule & details to manage a habit’s days, weekday notes, and reference items together. Notes stay beneath the habit’s name in Daily. For reference items, paste one item per line, reorder items, and choose their weekdays. Click a habit’s name to open its reference list; these items have no checkboxes and do not change completion statistics.
 - Keep Exercise linked to the selected activity in Today’s Cards, with one shared completion state. Move the fixed Exercise step between groups or reorder it.
-- See Body Care activities and today’s weekly chores alongside your routine.
+- See Body Care and Hobby selections plus today’s weekly chores alongside your routine.
 - Complete linked chores from Daily or the House Chores page; both use the same history.
+- Personal Maintenance has its own page for monthly, quarterly, semiannual, and yearly tasks, with batch input, editing, and completion controls. It does not add weekly tasks to Daily.
+- Drag chores within a weekday on the House Chores page to set their order; Daily uses the same order. Use the pencil beside a chore to edit it without deleting its history.
 
 ### Today and Week
 
@@ -27,7 +30,7 @@ Daily and weekly agendas share a **60/40 split card** with scrollable event list
 
 ### Today’s Cards and statistics
 
-Choose Body Care, Exercise, and Hobby activities, assign weekday defaults, and track completion. Three Experiment slots support grouped checklists and archived experiment summaries. Weekly statistics summarize activity and routine completion.
+Choose Body Care, Exercise, and Hobby activities, assign weekday defaults, and track completion. Three Experiment slots support grouped checklists and archived experiment summaries. Weekly statistics summarize activity and routine completion. Daily statistics include seven daily percentage bars; future days are excluded from the weekly total. Daily progress measures the percentage of scheduled routine habits completed through today, so partially completed days count. These percentages use the current habit schedule.
 
 ### Reminders Inbox
 

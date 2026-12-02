@@ -40,8 +40,8 @@ struct RootView: View {
                     .transition(reviewTransition)
             }
         }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.48), value: showsWeeklyStats)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.48), value: maintenancePage)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: showsWeeklyStats)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: maintenancePage)
         .frame(minWidth: 380, minHeight: 520)
         .foregroundStyle(JournalPalette.ink)
         .background { LeatherJournalBackground() }
@@ -160,32 +160,14 @@ struct RootView: View {
                     .font(JournalTypography.eyebrow)
                     .tracking(1.4)
                     .foregroundStyle(JournalPalette.ember)
-                HStack(spacing: 10) {
-                    Text("HomeBase")
-                        .font(JournalTypography.journalTitle)
-                    Button {
-                        showsWeeklyStats = true
-                    } label: {
-                        Label("Weekly Stats", systemImage: "chart.bar.xaxis")
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) {
+                        Text("HomeBase").font(JournalTypography.journalTitle).fixedSize()
+                        pageButtons
                     }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.plain)
-                    .foregroundStyle(JournalPalette.raised)
-                    .padding(5)
-                    .background(JournalPalette.card, in: Circle())
-                    .frame(minWidth: 28, minHeight: 28)
-                    .help("Open weekly stats")
-                    ForEach(MaintenanceKind.allCases) { kind in
-                        Button { maintenancePage = kind } label: {
-                            Label(kind.title, systemImage: kind.iconName)
-                        }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.plain)
-                        .foregroundStyle(JournalPalette.raised)
-                        .padding(5)
-                        .background(JournalPalette.card, in: Circle())
-                        .frame(minWidth: 28, minHeight: 28)
-                        .help("Open \(kind.title.lowercased())")
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("HomeBase").font(JournalTypography.journalTitle)
+                        pageButtons
                     }
                 }
                 Text(dayCoordinator.visibleDate.formatted(date: .complete, time: .omitted))
@@ -196,28 +178,39 @@ struct RootView: View {
         .accessibilityElement(children: .contain)
     }
 
-    private var reviewTransition: AnyTransition {
-        reduceMotion
-            ? .opacity
-            : .modifier(
-                active: JournalPageFlip(angle: -92, opacity: 0),
-                identity: JournalPageFlip(angle: 0, opacity: 1)
-            )
+    private var pageButtons: some View {
+        HStack(spacing: 10) {
+            Button {
+                showsWeeklyStats = true
+            } label: {
+                Label("Weekly Stats", systemImage: "chart.bar.xaxis")
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.plain)
+            .foregroundStyle(JournalPalette.raised)
+            .padding(5)
+            .background(JournalPalette.card, in: Circle())
+            .frame(minWidth: 28, minHeight: 28)
+            .help("Open weekly stats")
+            ForEach(MaintenanceKind.allCases) { kind in
+                Button { maintenancePage = kind } label: {
+                    Label(kind.title, systemImage: kind.iconName)
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.plain)
+                .foregroundStyle(JournalPalette.raised)
+                .padding(5)
+                .background(JournalPalette.card, in: Circle())
+                .frame(minWidth: 28, minHeight: 28)
+                .help("Open \(kind.title.lowercased())")
+            }
+        }
     }
+
+    private var reviewTransition: AnyTransition { .opacity }
 
     private var reminderSyncID: String {
         "\(reminderEnabled)-\(reminderHour)-\(reminderMinute)"
-    }
-}
-
-private struct JournalPageFlip: ViewModifier {
-    let angle: Double
-    let opacity: Double
-
-    func body(content: Content) -> some View {
-        content
-            .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0), anchor: .leading, perspective: 0.62)
-            .opacity(opacity)
     }
 }
 

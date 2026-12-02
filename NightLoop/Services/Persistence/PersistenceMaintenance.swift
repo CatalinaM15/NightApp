@@ -14,7 +14,9 @@ enum PersistenceMaintenance {
 
         let orphanedSchedules = try context.fetch(FetchDescriptor<DailyStepSchedule>()).filter { !stepIDs.contains($0.stepID) }
         let orphanedLinks = try context.fetch(FetchDescriptor<DailyStepActivityLink>()).filter { !stepIDs.contains($0.stepID) }
-        guard !orphanedLinks.isEmpty || !orphanedSchedules.isEmpty || !orphanedSteps.isEmpty || !orphanedCompletions.isEmpty || !orphanedGroups.isEmpty else { return }
+        let orphanedDetails = try context.fetch(FetchDescriptor<DailyRoutineDetails>()).filter { !stepIDs.contains($0.stepID) }
+        guard !orphanedDetails.isEmpty || !orphanedLinks.isEmpty || !orphanedSchedules.isEmpty || !orphanedSteps.isEmpty || !orphanedCompletions.isEmpty || !orphanedGroups.isEmpty else { return }
+        orphanedDetails.forEach(context.delete)
         orphanedLinks.forEach(context.delete)
         orphanedSchedules.forEach(context.delete)
         orphanedGroups.forEach(context.delete)

@@ -2,13 +2,38 @@ import Foundation
 import SwiftData
 
 enum MaintenanceKind: String, CaseIterable, Identifiable {
-    case chores, doctorVisits
+    case chores, personalMaintenance, doctorVisits
 
     var id: String { rawValue }
-    var title: String { self == .chores ? "House Chores" : "Doctor Visits" }
-    var iconName: String { self == .chores ? "house" : "stethoscope" }
-    var itemName: String { self == .chores ? "Chore" : "Doctor" }
-    var recordAction: String { self == .chores ? "Record Completion" : "Record Visit" }
+    var title: String {
+        switch self {
+        case .chores: "House Chores"
+        case .personalMaintenance: "Personal Maintenance"
+        case .doctorVisits: "Doctor Visits"
+        }
+    }
+    var iconName: String {
+        switch self {
+        case .chores: "house"
+        case .personalMaintenance: "person.crop.circle"
+        case .doctorVisits: "stethoscope"
+        }
+    }
+    var itemName: String {
+        switch self {
+        case .chores: "Chore"
+        case .personalMaintenance: "Personal Task"
+        case .doctorVisits: "Doctor"
+        }
+    }
+    var pluralName: String {
+        switch self {
+        case .chores: "Chores"
+        case .personalMaintenance: "Personal Tasks"
+        case .doctorVisits: "Doctors"
+        }
+    }
+    var recordAction: String { self == .doctorVisits ? "Record Visit" : "Record Completion" }
     var frequencies: [MaintenanceFrequency] {
         MaintenanceFrequency.allCases.filter { self == .chores || $0 != .weekly }
     }
@@ -90,3 +115,17 @@ extension MaintenanceItem {
         return records.contains { range.contains($0.date) }
     }
 }
+
+extension NightLoopSchemaV11 {
+    @Model final class WeeklyChoreOrder {
+        @Attribute(.unique) var weekday: Int
+        var itemIDs: [UUID]
+
+        init(weekday: Int, itemIDs: [UUID]) {
+            self.weekday = weekday
+            self.itemIDs = itemIDs
+        }
+    }
+}
+
+typealias WeeklyChoreOrder = NightLoopSchemaV11.WeeklyChoreOrder

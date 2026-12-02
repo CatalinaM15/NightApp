@@ -64,7 +64,7 @@ struct DailyCareTests {
             context.insert(CardOption(category: .bodyCare, name: "Hair Wash", scheduledWeekdaysMask: RoutineWeekday.monday.bit, sortOrder: 0))
             try context.save()
         }
-        let schema = Schema(versionedSchema: NightLoopSchemaV9.self)
+        let schema = Schema(versionedSchema: NightLoopSchemaV11.self)
         let config = ModelConfiguration("Migration", schema: schema, url: url, cloudKitDatabase: .none)
         let container = try ModelContainer(for: schema, migrationPlan: NightLoopMigrationPlan.self, configurations: config)
         let context = container.mainContext
