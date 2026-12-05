@@ -33,6 +33,11 @@ struct ReminderInboxView: View {
             Label("Inbox", systemImage: "tray")
                 .font(JournalTypography.sectionTitle)
             Spacer(minLength: 0)
+            if viewModel.authorizationStatus == .notDetermined {
+                Button(viewModel.isConnecting ? "Connecting…" : "Connect Reminders") { Task { await viewModel.connect() } }
+                    .buttonStyle(JournalActionButtonStyle())
+                    .disabled(viewModel.isConnecting)
+            }
             if viewModel.authorizationStatus == .fullAccess {
                 Picker("List", selection: $viewModel.selectedListID) {
                     Text("Choose a list…").tag("")
@@ -62,9 +67,7 @@ struct ReminderInboxView: View {
         }
         switch viewModel.authorizationStatus {
         case .notDetermined:
-            Text("Choose a Reminders list to use as your Inbox.").foregroundStyle(JournalPalette.paperSecondaryInk)
-            Button(viewModel.isConnecting ? "Connecting…" : "Connect Reminders") { Task { await viewModel.connect() } }
-                .disabled(viewModel.isConnecting)
+            EmptyView()
         case .fullAccess:
             connectedContent
         default:

@@ -105,8 +105,9 @@ struct MaintenanceEditorView: View {
         }
         .padding(24)
         .frame(width: 440)
-        .foregroundStyle(Color.primary)
-        .background(.background)
+        .foregroundStyle(JournalPalette.paperInk)
+        .background(JournalPalette.timePickerCream)
+        .tint(JournalPalette.plannerAccent)
         .onAppear { nameFocused = true }
         .onChange(of: isBatch) { _, enabled in
             if enabled && kind == .doctorVisits && batchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {

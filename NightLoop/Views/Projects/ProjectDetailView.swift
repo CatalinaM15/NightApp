@@ -139,8 +139,8 @@ struct ProjectDetailView: View {
 
     private var progress: some View {
         VStack(alignment: .leading, spacing: 5) {
-            ProgressView(value: Double(project.completedStepCount), total: Double(project.steps.count))
-                .tint(ProjectAccent.color(for: project.colorTag))
+            JournalProgressBar(value: project.steps.isEmpty ? 0 : Double(project.completedStepCount) / Double(project.steps.count),
+                               tint: ProjectAccent.color(for: project.colorTag))
             Text("\(project.completedStepCount) of \(project.steps.count) steps")
                 .font(.caption)
                 .foregroundStyle(.secondary)

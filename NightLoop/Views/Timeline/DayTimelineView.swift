@@ -101,7 +101,7 @@ struct DayTimelineView: View {
             .background(JournalPalette.cardOpaque, in: RoundedRectangle(cornerRadius: 24))
             .clipShape(RoundedRectangle(cornerRadius: 24))
             .overlay { RoundedRectangle(cornerRadius: 24).stroke(JournalPalette.timePickerCream.opacity(0.45), lineWidth: 1).allowsHitTesting(false) }
-            .shadow(color: .black.opacity(0.14), radius: 16, y: 8)
+            .shadow(color: .black.opacity(0.08), radius: 8, y: 4)
             .padding(.horizontal, 16)
         }
         .padding(.bottom, 16)

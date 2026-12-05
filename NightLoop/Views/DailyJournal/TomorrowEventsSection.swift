@@ -52,11 +52,9 @@ struct TomorrowEventsSection: View {
                     .help("Refresh calendar")
                     .disabled(viewModel.isLoading)
             }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) { content }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(maxHeight: .infinity, alignment: .top)
+            VStack(alignment: .leading, spacing: 12) { content }
+                .font(.callout)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .task(id: "\(CivilDay(date: date).key)-\(refreshRevision)-\(storedSelection)") { await refresh() }
         .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in Task { await refresh() } }
@@ -78,7 +76,7 @@ struct TomorrowEventsSection: View {
         switch viewModel.permissionState {
         case .notDetermined:
             if entireWeek {
-                Text("Connect Calendar on the left to see this week.").foregroundStyle(JournalPalette.paperSecondaryInk)
+                Text("Connect Calendar above to see this week.").foregroundStyle(JournalPalette.paperSecondaryInk)
             } else {
                 Text("Connect Calendar for Today and Week.").foregroundStyle(JournalPalette.paperSecondaryInk)
                 Button("Connect Calendar") {
@@ -169,12 +167,9 @@ private struct CalendarEventRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(event.title)
                     .lineLimit(2)
-                Text(timingLabel)
+                Text("\(timingLabel) · \(event.calendarTitle)")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text(event.calendarTitle)
-                    .font(.caption2)
-                    .foregroundStyle(JournalPalette.paperSecondaryInk.opacity(0.82))
+                    .foregroundStyle(JournalPalette.paperSecondaryInk)
             }
             Spacer(minLength: 0)
         }

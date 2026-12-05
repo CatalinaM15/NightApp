@@ -58,8 +58,9 @@ struct MaintenanceDetailView: View {
         }
         .padding(24)
         .frame(width: 420)
-        .foregroundStyle(Color.primary)
-        .background(.background)
+        .foregroundStyle(JournalPalette.paperInk)
+        .background(JournalPalette.timePickerCream)
+        .tint(JournalPalette.plannerAccent)
         .sheet(isPresented: $showsEditor) { MaintenanceEditorView(kind: kind, item: item) }
         .sheet(item: $editingRecord) { record in
             MaintenanceRecordEditor(record: record, undoCoordinator: undoCoordinator)
@@ -135,7 +136,8 @@ private struct MaintenanceRecordEditor: View {
         }
         .padding(24)
         .frame(width: 360)
-        .foregroundStyle(Color.primary)
-        .background(.background)
+        .foregroundStyle(JournalPalette.paperInk)
+        .background(JournalPalette.timePickerCream)
+        .tint(JournalPalette.plannerAccent)
     }
 }

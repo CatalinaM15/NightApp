@@ -122,6 +122,7 @@ struct RootView: View {
                     Label("Keep on Top", systemImage: floatsAboveOtherWindows ? "pin.fill" : "pin")
                 }
                 .toggleStyle(.button)
+                .tint(JournalPalette.plannerAccent)
                 .help("Keep HomeBase above other windows")
                 .accessibilityIdentifier("keep-on-top-toggle")
             }
@@ -138,7 +139,7 @@ struct RootView: View {
 
     private var journal: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 16) {
                 WeeklyGlanceStrip(referenceDate: planningDate)
                 DailyCareView(date: dayCoordinator.visibleDate, undoCoordinator: undoCoordinator)
                 calendarCard
@@ -170,27 +171,20 @@ struct RootView: View {
     }
 
     private var calendarCard: some View {
-        GeometryReader { geometry in
-            let availableWidth = max(geometry.size.width - 25, 0)
-            HStack(alignment: .top, spacing: 12) {
-                TomorrowEventsSection(
-                    date: planningDate,
-                    refreshRevision: dayCoordinator.calendarRefreshRevision + calendarConnectionRevision,
-                    titleAction: { planningTomorrow.toggle() },
-                    didConnect: { calendarConnectionRevision += 1 }
-                )
-                .frame(width: availableWidth * 0.6)
-                Divider()
-                TomorrowEventsSection(
-                    date: dayCoordinator.visibleDate,
-                    refreshRevision: dayCoordinator.calendarRefreshRevision + calendarConnectionRevision,
-                    entireWeek: true
-                )
-                .font(.caption)
-                .frame(width: availableWidth * 0.4)
-            }
+        VStack(alignment: .leading, spacing: 16) {
+            TomorrowEventsSection(
+                date: planningDate,
+                refreshRevision: dayCoordinator.calendarRefreshRevision + calendarConnectionRevision,
+                titleAction: { planningTomorrow.toggle() },
+                didConnect: { calendarConnectionRevision += 1 }
+            )
+            Divider()
+            TomorrowEventsSection(
+                date: dayCoordinator.visibleDate,
+                refreshRevision: dayCoordinator.calendarRefreshRevision + calendarConnectionRevision,
+                entireWeek: true
+            )
         }
-        .frame(height: 220)
         .padding(16)
         .foregroundStyle(JournalPalette.paperInk)
         .journalCard()

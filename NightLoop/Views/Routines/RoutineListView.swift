@@ -20,7 +20,7 @@ struct RoutineListView: View {
     }
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 6)], spacing: 6) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 116), spacing: 10)], spacing: 10) {
             ForEach(RotatingCardCategory.allCases) { category in
                 RotatingCardTile(
                     category: category,
@@ -82,30 +82,18 @@ private struct RotatingCardTile: View {
     let complete: (SlotSelectionHistory) -> Void
 
     var body: some View {
-        CardTileSurface(
-            title: selection?.optionName ?? "Set up",
-            iconName: category.iconName,
-            progress: selection?.completedAt == nil ? 0 : 1
-        )
-        .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .gesture(
-            LongPressGesture(minimumDuration: 0.45)
-                .exclusively(before: TapGesture())
-                .onEnded { gesture in
-                    switch gesture {
-                    case .first:
-                        choose()
-                    case .second:
-                        activate()
-                    }
-                }
-        )
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction {
-            activate()
+        Button(action: activate) {
+            CardTileSurface(
+                title: selection?.optionName ?? "Choose \(category.title)",
+                iconName: category.iconName,
+                progress: selection?.completedAt == nil ? 0 : 1,
+                isEmpty: selection == nil
+            )
         }
+        .buttonStyle(.plain)
+        .contextMenu { Button("Change activity", action: choose) }
         .accessibilityAction(named: "Change activity", choose)
-        .help(selection == nil ? "Choose \(category.title)" : "Tap to complete; hold to change")
+        .help(selection == nil ? "Choose \(category.title)" : "Click to complete; right-click to change")
         .accessibilityLabel("\(category.title), \(selection?.optionName ?? "not selected")")
     }
 
@@ -193,14 +181,16 @@ private struct CardTileSurface: View {
     let iconName: String
     let progress: Double
     var isEmpty = false
+    @State private var isHovered = false
     private var normalizedProgress: Double { min(max(progress, 0), 1) }
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 9, style: .continuous).fill(JournalPalette.card)
-            RoundedRectangle(cornerRadius: 9, style: .continuous).fill(JournalPalette.raised.opacity(normalizedProgress))
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(JournalPalette.timePickerCream.opacity(isEmpty ? 0.2 : (isHovered ? 0.8 : 0.55)))
+            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(JournalPalette.raised.opacity(normalizedProgress))
             if isEmpty {
-                RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(JournalPalette.paperRule.opacity(0.5), style: StrokeStyle(lineWidth: 0.7, dash: [3]))
+                RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(JournalPalette.paperRule.opacity(0.6), style: StrokeStyle(lineWidth: 0.7, dash: [3]))
             }
             VStack(spacing: 6) {
                 Image(systemName: normalizedProgress == 1 ? "checkmark.circle.fill" : iconName)
@@ -214,7 +204,8 @@ private struct CardTileSurface: View {
             .foregroundStyle(normalizedProgress >= 0.55 ? JournalPalette.ink : JournalPalette.paperInk)
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: normalizedProgress)
-        .frame(maxWidth: .infinity, minHeight: 76)
+        .frame(maxWidth: .infinity, minHeight: 84)
+        .onHover { isHovered = $0 }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityValue("\(Int((normalizedProgress * 100).rounded())) percent complete")

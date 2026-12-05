@@ -13,30 +13,37 @@ struct PlannerWeekStrip: View {
     }
 
     var body: some View {
-        ScrollView(.horizontal) {
-            LazyHStack(spacing: 0) {
-                ForEach(paging.weeks, id: \.self) { week in
-                    PlannerWeekPage(week: week, selectedDate: date, select: select)
-                        .containerRelativeFrame(.horizontal)
-                        .padding(.vertical, 9)
-                        .id(week)
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 0) {
+                    ForEach(paging.weeks, id: \.self) { week in
+                        PlannerWeekPage(week: week, selectedDate: date, select: select)
+                            .containerRelativeFrame(.horizontal)
+                            .padding(.vertical, 9)
+                            .id(week)
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollIndicators(.hidden)
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: $paging.visibleWeek, anchor: .center)
+            .frame(height: 76)
+            .task {
+                paging.reveal(date)
+                if let week = paging.visibleWeek { proxy.scrollTo(week, anchor: .center) }
+            }
+            .onChange(of: paging.visibleWeek) { _, _ in
+                if let selected = paging.selectedDate(relativeTo: date),
+                   !Calendar.autoupdatingCurrent.isDate(selected, inSameDayAs: date) {
+                    select(selected)
                 }
             }
-            .scrollTargetLayout()
-        }
-        .scrollIndicators(.hidden)
-        .scrollTargetBehavior(.paging)
-        .scrollPosition(id: $paging.visibleWeek, anchor: .center)
-        .frame(height: 76)
-        .onChange(of: paging.visibleWeek) { _, _ in
-            if let selected = paging.selectedDate(relativeTo: date),
-               !Calendar.autoupdatingCurrent.isDate(selected, inSameDayAs: date) {
-                select(selected)
-            }
-        }
-        .onChange(of: date) { _, newDate in
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
-                paging.reveal(newDate)
+            .onChange(of: date) { _, newDate in
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
+                    paging.reveal(newDate)
+                    if let week = paging.visibleWeek { proxy.scrollTo(week, anchor: .center) }
+                }
             }
         }
     }

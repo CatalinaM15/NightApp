@@ -21,7 +21,7 @@ struct WeeklyStatsReviewView: View {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("WEEKLY REVIEW").font(JournalTypography.eyebrow).tracking(1.4).foregroundStyle(JournalPalette.ember)
+                        Text("WEEKLY REVIEW").font(JournalTypography.eyebrow).tracking(1.4).foregroundStyle(JournalPalette.headerGold)
                         Text("Today's Cards").font(JournalTypography.journalTitle)
                         Text("\(stats.weekStart.formatted(date: .abbreviated, time: .omitted)) – \(stats.weekEnd.formatted(date: .abbreviated, time: .omitted))")
                             .font(JournalTypography.date).foregroundStyle(JournalPalette.secondaryInk)
@@ -29,7 +29,7 @@ struct WeeklyStatsReviewView: View {
                     Spacer()
                     Button(action: close) {
                         Image(systemName: "xmark")
-                            .frame(width: 44, height: 44)
+                            .frame(width: 34, height: 34)
                             .contentShape(Rectangle())
                     }
                         .accessibilityLabel("Return Home")
@@ -58,7 +58,7 @@ struct WeeklyStatsReviewView: View {
                         HStack(spacing: 12) {
                             Text(stats.dailyCompletionRate.formatted(.percent.precision(.fractionLength(0))))
                                 .font(.title2.weight(.semibold))
-                            ProgressView(value: stats.dailyCompletionRate).tint(JournalPalette.raised)
+                            JournalProgressBar(value: stats.dailyCompletionRate)
                         }
                         Text("\(stats.dailyHabitsCompleted) of \(stats.dailyHabitsScheduled) habits completed")
                             .font(.caption)
@@ -74,7 +74,7 @@ struct WeeklyStatsReviewView: View {
                     }
                 }
             }
-            .padding(24)
+            .padding(20)
         }
         .foregroundStyle(JournalPalette.ink)
         .background { LeatherJournalBackground() }
@@ -111,7 +111,7 @@ struct WeeklyStatsReviewView: View {
     private func ratio(_ completed: Int) -> some View {
         HStack(spacing: 12) {
             Text("\(completed)/7").font(.title2.weight(.semibold))
-            ProgressView(value: Double(completed), total: 7).tint(JournalPalette.raised)
+            JournalProgressBar(value: Double(completed) / 7)
         }
     }
 

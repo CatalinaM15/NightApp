@@ -44,56 +44,47 @@ struct DayTimelineScheduleView: View {
             let occurrenceByID = Dictionary(uniqueKeysWithValues: dayOccurrences.map { ($0.id, $0) })
             let items = DayTimelineItem.occurrences(dayOccurrences) + DayTimelineItem.appointments(events)
             let segments = DayTimelineLayout.segments(for: items, on: date)
-            let target = DayTimelineLayout.currentSegmentID(in: segments, at: resumedAt)
+            let groups = DayTimelineLayout.groups(in: segments)
+            let target = groups.first { $0.range.contains(resumedAt) }
             if segments.allSatisfy({ $0.item == nil }) {
                 DayTimelineEmptyState(date: date, now: now)
             } else {
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
-                            ForEach(segments.filter { $0.isVisible(at: now) }) { segment in
-                                Group {
-                                if let item = segment.item {
-                                    if let task = item.occurrenceID.flatMap({ occurrenceByID[$0] }) {
-                                        DayTimelineActivityRow(segment: segment, item: item, now: now,
-                                            completion: Binding(get: { task.isCompleted }, set: { setCompleted($0, task: task) }),
-                                            edit: { edit(task) })
-                                            .onDrag {
-                                                draggedTask = task
-                                                dragToken = UUID()
-                                                dropProposal = nil
-                                                return NSItemProvider(object: "\(dragToken.uuidString):\(task.id)" as NSString)
-                                            }
-                                            .accessibilityAction(named: Text("Reschedule")) { edit(task) }
-                                            .id(segment.id)
-                                    } else {
-                                        DayTimelineActivityRow(segment: segment, item: item, now: now).id(segment.id)
+                            ForEach(groups.filter { $0.range.isVisible(at: now) }) { group in
+                                if group.isOverlapping {
+                                    DayTimelineOverlapGroup(group: group, now: now) { segment in
+                                        activityRow(segment, now: now, occurrenceByID: occurrenceByID, showsTrack: false,
+                                                    showsInlineIcon: group.segments.count > 3)
+                                            .modifier(TimelineRescheduleTarget(source: draggedTask, token: dragToken, segment: segment,
+                                                date: date, items: items, proposal: $dropProposal, accept: receiveDrop))
                                     }
-                                } else {
-                                    DayTimelineGapRow(segment: segment, now: now, addTask: addTask).id(segment.id)
+                                    .id(group.id)
+                                } else if let segment = group.segments.first {
+                                    Group {
+                                        if segment.item != nil {
+                                            activityRow(segment, now: now, occurrenceByID: occurrenceByID)
+                                        } else {
+                                            DayTimelineGapRow(segment: segment, now: now, addTask: addTask)
+                                        }
+                                    }
+                                    .modifier(TimelineRescheduleTarget(source: draggedTask, token: dragToken, segment: segment,
+                                        date: date, items: items, proposal: $dropProposal, accept: receiveDrop))
+                                    .id(group.id)
                                 }
-                                }
-                                .modifier(TimelineRescheduleTarget(source: draggedTask, token: dragToken, segment: segment,
-                                    date: date, items: items, proposal: $dropProposal, accept: receiveDrop))
                             }
                         }
                         .backgroundPreferenceValue(TimelineBubbleBoundsKey.self) { anchors in
                             GeometryReader { geometry in
                                 let bubbles = anchors.values.map { geometry[$0] }
-                                let frames = anchors.mapValues { geometry[$0] }
                                 if let top = bubbles.map(\.minY).min(),
                                    let bottom = bubbles.map(\.maxY).max(),
-                                   let axis = bubbles.first?.midX {
+                                   let axis = bubbles.map(\.minX).min().map({ $0 + 23 }) {
                                     Rectangle()
                                         .fill(JournalPalette.paperRule.opacity(0.55))
                                         .frame(width: 2, height: bottom - top)
                                         .position(x: axis, y: (top + bottom) / 2)
-                                }
-                                ForEach(TimelineBubbleConnection.connections(segments: segments, frames: frames)) { connection in
-                                    Capsule()
-                                        .fill(connection.startDate <= now ? JournalPalette.plannerAccent : JournalPalette.timelineRemaining)
-                                        .frame(width: 18, height: connection.height)
-                                        .position(x: connection.x, y: connection.top + connection.height / 2)
                                 }
                             }
                             .allowsHitTesting(false)
@@ -103,9 +94,9 @@ struct DayTimelineScheduleView: View {
                         .padding(16)
                         .padding(.bottom, 80)
                     }
-                    .task(id: "\(CivilDay(date: date).key)-\(segments.map(\.id).joined(separator: ","))-\(target ?? "")") {
-                        if let target, let segment = segments.first(where: { $0.id == target }) {
-                            proxy.scrollTo(target, anchor: UnitPoint(x: 0.5, y: segment.progress(at: resumedAt)))
+                    .task(id: "\(CivilDay(date: date).key)-\(segments.map(\.id).joined(separator: ","))-\(target?.id ?? "")") {
+                        if let target {
+                            proxy.scrollTo(target.id, anchor: UnitPoint(x: 0.5, y: target.range.progress(at: resumedAt)))
                         }
                     }
                 }
@@ -121,6 +112,27 @@ struct DayTimelineScheduleView: View {
         .alert("Task Could Not Be Updated", isPresented: Binding(
             get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
         )) { Button("OK", role: .cancel) {} } message: { Text(errorMessage ?? "Please try again.") }
+    }
+
+    @ViewBuilder private func activityRow(_ segment: DayTimelineSegment, now: Date,
+                                          occurrenceByID: [String: ScheduledTaskOccurrence], showsTrack: Bool = true,
+                                          showsInlineIcon: Bool = false) -> some View {
+        if let item = segment.item {
+            if let task = item.occurrenceID.flatMap({ occurrenceByID[$0] }) {
+                DayTimelineActivityRow(segment: segment, item: item, now: now,
+                    completion: Binding(get: { task.isCompleted }, set: { setCompleted($0, task: task) }),
+                    edit: { edit(task) }, showsTrack: showsTrack, showsInlineIcon: showsInlineIcon)
+                    .onDrag {
+                        draggedTask = task
+                        dragToken = UUID()
+                        dropProposal = nil
+                        return NSItemProvider(object: "\(dragToken.uuidString):\(task.id)" as NSString)
+                    }
+                    .accessibilityAction(named: Text("Reschedule")) { edit(task) }
+            } else {
+                DayTimelineActivityRow(segment: segment, item: item, now: now, showsTrack: showsTrack, showsInlineIcon: showsInlineIcon)
+            }
+        }
     }
 
     private func receiveDrop(_ id: String, _ start: Date) {

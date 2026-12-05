@@ -17,23 +17,31 @@ struct MaintenancePage: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 16) {
                 HStack {
                     Button(action: close) {
                         Label("Home", systemImage: "chevron.left")
-                            .padding(.horizontal, 12)
-                            .frame(minHeight: 44)
+                            .frame(minHeight: 32)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .foregroundStyle(JournalPalette.timePickerCream.opacity(0.8))
                     Spacer()
                     Button("Add \(kind.itemName)", systemImage: "plus") {
                         newFrequency = .monthly
                         showsNewItem = true
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(JournalActionButtonStyle())
                 }
-                Label(kind.title, systemImage: kind.iconName).font(JournalTypography.journalTitle)
+                VStack(alignment: .leading, spacing: 8) {
+                    Label(kind.title, systemImage: kind.iconName)
+                        .font(.system(.title, design: .rounded, weight: .semibold))
+                        .foregroundStyle(JournalPalette.timePickerCream)
+                    Text(kind == .chores ? "A little care for your space." : kind == .personalMaintenance ? "Your personal care, at a comfortable rhythm." : "Appointments, care, and a history you can trust.")
+                        .font(.callout)
+                        .foregroundStyle(JournalPalette.secondaryInk)
+                }
+                .padding(.vertical, 8)
                 if kind == .personalMaintenance {
                     let legacy = matchingItems.filter { $0.frequency == MaintenanceFrequency.weekly.rawValue }
                     if !legacy.isEmpty {
@@ -74,7 +82,7 @@ struct MaintenancePage: View {
                     }
                 }
             }
-            .padding(24)
+            .padding(20)
         }
         .sheet(isPresented: $showsNewItem) {
             MaintenanceEditorView(kind: kind, initialFrequency: newFrequency)
@@ -93,15 +101,16 @@ struct MaintenancePage: View {
                 let entries = MaintenanceStore.weeklyChores(for: day.rawValue, kind: kind, among: matchingItems, orders: choreOrders)
                 Button { selectedDay = day } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text(day.fullName).font(.caption.weight(.semibold)).frame(width: 80, alignment: .leading)
+                        Text(day.fullName).font(.callout.weight(.medium)).frame(width: 84, alignment: .leading)
                         Text(entries.isEmpty ? "No tasks" : entries.map(\.title).joined(separator: ", "))
                             .font(.caption)
                             .foregroundStyle(entries.isEmpty ? JournalPalette.paperSecondaryInk : JournalPalette.paperInk)
-                            .lineLimit(1)
+                            .lineLimit(2)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Image(systemName: "chevron.right").font(.caption2)
                     }
-                    .frame(minHeight: 28)
+                    .padding(.horizontal, 6)
+                    .frame(minHeight: 36)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -177,8 +186,9 @@ private struct WeeklyChoreDayView: View {
         }
         .padding(24)
         .frame(width: 420)
-        .foregroundStyle(Color.primary)
-        .background(.background)
+        .foregroundStyle(JournalPalette.paperInk)
+        .background(JournalPalette.timePickerCream)
+        .tint(JournalPalette.plannerAccent)
         .sheet(isPresented: $showsNewItem) {
             MaintenanceEditorView(kind: kind, initialFrequency: .weekly, initialWeekday: weekday.rawValue)
         }
@@ -195,7 +205,6 @@ private struct MaintenanceItemRow: View {
     let date: Date
     @ObservedObject var undoCoordinator: CompletionUndoCoordinator
     let open: () -> Void
-    @State private var showsEditor = false
     @State private var errorMessage: String?
 
     private var isWeekly: Bool { item.frequency == MaintenanceFrequency.weekly.rawValue }
@@ -205,12 +214,19 @@ private struct MaintenanceItemRow: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
+            if kind != .doctorVisits {
+                Toggle(isOn: Binding(get: { completed }, set: { if $0 { recordCompletion() } })) { EmptyView() }
+                    .toggleStyle(JournalCompletionStyle(title: item.title))
+                    .disabled(completed)
+            }
             Button(action: open) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(item.title).multilineTextAlignment(.leading)
+                    Text(item.title)
+                        .foregroundStyle(completed && kind != .doctorVisits ? JournalPalette.paperSecondaryInk : JournalPalette.paperInk)
+                        .multilineTextAlignment(.leading)
                     if !isWeekly {
                         Text(kind != .doctorVisits ? item.elapsedText(on: date) : "Last visit: \(item.elapsedText(on: date))")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(JournalPalette.paperSecondaryInk)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -218,36 +234,32 @@ private struct MaintenanceItemRow: View {
             }
             .buttonStyle(.plain)
             .help("Edit or view history for \(item.title)")
-            Button("Edit", systemImage: "pencil") { showsEditor = true }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Edit \(item.title)")
-                .help("Edit \(item.title)")
             if kind == .doctorVisits {
-                Button("Record Visit", action: open)
-                    .buttonStyle(.borderless)
+                Button("Record Visit", systemImage: "calendar.badge.plus", action: open)
+                    .buttonStyle(JournalActionButtonStyle())
                     .accessibilityLabel("Record visit for \(item.title)")
             } else {
-                Button(completed ? "Done" : "Done Today", systemImage: completed ? "checkmark.circle.fill" : "circle") {
-                    do {
-                        let record = try MaintenanceStore.record(item, on: .now, in: modelContext)
-                        let recordID = record.id
-                        undoCoordinator.offer(message: "Completed \(item.title)") {
-                            do { try MaintenanceStore.removeRecord(id: recordID, in: modelContext) }
-                            catch { errorMessage = error.localizedDescription }
-                        }
-                    } catch { errorMessage = error.localizedDescription }
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel(completed ? "\(item.title), completed" : "Complete \(item.title)")
-                .disabled(completed)
+                Image(systemName: "chevron.right")
+                    .font(.caption2).foregroundStyle(JournalPalette.paperSecondaryInk)
+                    .accessibilityHidden(true)
             }
         }
-        .sheet(isPresented: $showsEditor) { MaintenanceEditorView(kind: kind, item: item) }
+        .padding(.vertical, 7)
         .alert("Could Not Record Completion", isPresented: Binding(
             get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
         )) {
             Button("OK", role: .cancel) {}
         } message: { Text(errorMessage ?? "Please try again.") }
+    }
+
+    private func recordCompletion() {
+        do {
+            let record = try MaintenanceStore.record(item, on: date, in: modelContext)
+            let recordID = record.id
+            undoCoordinator.offer(message: "Completed \(item.title)") {
+                do { try MaintenanceStore.removeRecord(id: recordID, in: modelContext) }
+                catch { errorMessage = error.localizedDescription }
+            }
+        } catch { errorMessage = error.localizedDescription }
     }
 }

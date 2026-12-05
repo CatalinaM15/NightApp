@@ -109,8 +109,7 @@ struct DailyCareView: View {
                 Label("Daily", systemImage: "heart.text.square").font(JournalTypography.sectionTitle)
                 Spacer()
                 if !visibleSteps.isEmpty {
-                    ProgressView(value: Double(completedCount), total: Double(visibleSteps.count))
-                        .tint(JournalPalette.paperCompletion)
+                    JournalProgressBar(value: Double(completedCount) / Double(visibleSteps.count))
                         .frame(width: 64)
                         .accessibilityLabel("Daily progress")
                 }
@@ -135,6 +134,9 @@ struct DailyCareView: View {
             let today = Calendar.autoupdatingCurrent.isDateInToday(date)
             currentPeriod = today ? DailyCarePeriod.current(at: .now) : nil
             expandedPeriods = today ? Set([DailyCarePeriod.current(at: .now)]) : Set(DailyCarePeriod.allCases)
+        }
+        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { now in
+            currentPeriod = Calendar.autoupdatingCurrent.isDateInToday(date) ? DailyCarePeriod.current(at: now) : nil
         }
         .task(id: resolutionID) {
             do {

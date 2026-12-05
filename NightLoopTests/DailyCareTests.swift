@@ -9,7 +9,7 @@ struct DailyCareTests {
     @Test func currentPeriodUsesLocalHourBoundaries() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "America/Bogota"))
-        for (hour, expected) in [(0, DailyCarePeriod.morning), (11, .morning), (12, .afternoon), (16, .afternoon), (17, .night), (23, .night)] {
+        for (hour, expected) in [(0, DailyCarePeriod.night), (4, .night), (5, .morning), (11, .morning), (12, .afternoon), (16, .afternoon), (17, .night), (23, .night)] {
             let date = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: hour)))
             #expect(DailyCarePeriod.current(at: date, calendar: calendar) == expected)
         }

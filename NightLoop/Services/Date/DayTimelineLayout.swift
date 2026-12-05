@@ -1,6 +1,18 @@
 import Foundation
 
 enum DayTimelineLayout {
+    static func groups(in segments: [DayTimelineSegment]) -> [DayTimelineGroup] {
+        var result: [DayTimelineGroup] = []
+        for segment in segments {
+            if segment.item != nil, segment.overlapsPrevious, let previous = result.last, previous.range.item != nil {
+                result[result.count - 1].segments.append(segment)
+            } else {
+                result.append(DayTimelineGroup(segments: [segment]))
+            }
+        }
+        return result
+    }
+
     static func weekDays(containing date: Date, calendar: Calendar = .autoupdatingCurrent) -> [Date] {
         guard let week = calendar.dateInterval(of: .weekOfYear, for: date) else { return [] }
         return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: week.start) }

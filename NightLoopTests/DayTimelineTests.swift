@@ -5,24 +5,30 @@ import Testing
 
 @Suite("Day timeline")
 struct DayTimelineTests {
-    @Test func overlappingBubblesConnectWithoutJoiningSeparateActivities() {
-        let first = item("first", start: 600, end: 660)
-        let second = item("second", start: 630, end: 690)
-        let separate = item("separate", start: 720, end: 750)
-        let segments = DayTimelineLayout.segments(for: [first, second, separate], on: day, calendar: calendar)
-        let firstFrame = CGRect(x: 60, y: 0, width: 46, height: 112)
-        let secondFrame = CGRect(x: 60, y: 150, width: 46, height: 112)
-        let frames = ["activity-first": firstFrame, "activity-second": secondFrame,
-                      "activity-separate": CGRect(x: 60, y: 350, width: 46, height: 56)]
-        let links = TimelineBubbleConnection.connections(segments: segments, frames: frames)
-        #expect(links.count == 1)
-        #expect(links.first?.id == "activity-second")
-        if let link = links.first {
-            #expect(link.x == secondFrame.midX)
-            #expect(link.top < firstFrame.maxY)
-            #expect(link.top + link.height > secondFrame.minY)
+    @Test func overlapsShareOneTimeRangeAndKeepIndependentBubbleBounds() throws {
+        let segments = DayTimelineLayout.segments(for: [item("first", start: 600, end: 630),
+            item("second", start: 605, end: 635), item("third", start: 634, end: 650),
+            item("touching", start: 650, end: 665)], on: day, calendar: calendar)
+        let groups = DayTimelineLayout.groups(in: segments)
+        let overlap = try #require(groups.first { $0.isOverlapping })
+        #expect(overlap.segments.compactMap { $0.item?.id } == ["first", "second", "third"])
+        #expect(overlap.range.startDate == day.addingTimeInterval(600 * 60))
+        #expect(overlap.range.endDate == day.addingTimeInterval(650 * 60))
+        #expect(groups.filter(\.isOverlapping).count == 1)
+        for (previous, next) in zip(groups, groups.dropFirst()) {
+            #expect(previous.range.endDate <= next.range.startDate)
         }
-        #expect(TimelineBubbleConnection.connections(segments: segments, frames: [:]).isEmpty)
+        for segment in overlap.segments {
+            let bounds = overlap.bubbleBounds(for: segment, height: overlap.height)
+            #expect(bounds.top >= 0)
+            #expect(bounds.height >= 46)
+            #expect(bounds.top + bounds.height <= overlap.height + 0.001)
+        }
+        let first = overlap.bubbleBounds(for: overlap.segments[0], height: overlap.height)
+        let second = overlap.bubbleBounds(for: overlap.segments[1], height: overlap.height)
+        #expect(first.top < second.top)
+        #expect(first.top + first.height > second.top)
+        #expect(DayTimelineLayout.groups(in: []).isEmpty)
     }
 
     private var calendar: Calendar {
