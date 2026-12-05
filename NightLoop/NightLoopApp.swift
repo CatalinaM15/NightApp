@@ -16,6 +16,7 @@ struct NightLoopApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .fontDesign(.rounded)
         }
         .defaultSize(width: 420, height: 760)
         .windowResizability(.contentMinSize)
@@ -23,6 +24,7 @@ struct NightLoopApp: App {
 
         Settings {
             SettingsView()
+                .fontDesign(.rounded)
         }
     }
 }

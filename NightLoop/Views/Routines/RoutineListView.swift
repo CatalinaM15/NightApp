@@ -8,6 +8,7 @@ struct RoutineListView: View {
     @Query(sort: \SlotSelectionHistory.date, order: .reverse) private var history: [SlotSelectionHistory]
     let date: Date
     @Binding var planningTomorrow: Bool
+    @ObservedObject var undoCoordinator: CompletionUndoCoordinator
     @State private var selectedCategory: RotatingCardCategory?
     @State private var errorMessage: String?
 
@@ -19,7 +20,7 @@ struct RoutineListView: View {
     }
 
     var body: some View {
-        HStack(spacing: 6) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 6)], spacing: 6) {
             ForEach(RotatingCardCategory.allCases) { category in
                 RotatingCardTile(
                     category: category,
@@ -59,7 +60,14 @@ struct RoutineListView: View {
     }
     private func complete(_ selection: SlotSelectionHistory) {
         perform {
+            let previousCompletion = selection.completedAt
             try TodayCardsStore.toggleCompletion(selection, in: modelContext)
+            undoCoordinator.offer(message: selection.completedAt == nil ? "Unchecked \(selection.optionName)" : "Completed \(selection.optionName)") {
+                perform {
+                    selection.completedAt = previousCompletion
+                    try modelContext.save()
+                }
+            }
         }
     }
     private func report(_ message: String) { errorMessage = message }
@@ -96,6 +104,7 @@ private struct RotatingCardTile: View {
         .accessibilityAction {
             activate()
         }
+        .accessibilityAction(named: "Change activity", choose)
         .help(selection == nil ? "Choose \(category.title)" : "Tap to complete; hold to change")
         .accessibilityLabel("\(category.title), \(selection?.optionName ?? "not selected")")
     }
@@ -179,6 +188,7 @@ private struct GroupedCardTile: View {
 }
 
 private struct CardTileSurface: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let title: String
     let iconName: String
     let progress: Double
@@ -193,13 +203,20 @@ private struct CardTileSurface: View {
                 RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(JournalPalette.paperRule.opacity(0.5), style: StrokeStyle(lineWidth: 0.7, dash: [3]))
             }
             VStack(spacing: 6) {
-                Image(systemName: iconName).font(.body.weight(.medium))
-                Text(title).font(.system(size: 9, weight: .semibold, design: .rounded)).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.7)
+                Image(systemName: normalizedProgress == 1 ? "checkmark.circle.fill" : iconName)
+                    .font(.body.weight(.medium))
+                Text(title)
+                    .font(.system(.callout, design: .rounded, weight: .semibold))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.horizontal, 3)
+            .padding(8)
             .foregroundStyle(normalizedProgress >= 0.55 ? JournalPalette.ink : JournalPalette.paperInk)
         }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: normalizedProgress)
         .frame(maxWidth: .infinity, minHeight: 76)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
         .accessibilityValue("\(Int((normalizedProgress * 100).rounded())) percent complete")
     }
 }

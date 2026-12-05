@@ -1,4 +1,5 @@
 import AppKit
+import EventKit
 import SwiftUI
 
 struct SettingsView: View {
@@ -10,6 +11,7 @@ struct SettingsView: View {
 
     @StateObject private var calendar = CalendarSettingsViewModel()
     @State private var reminderError: String?
+    @AppStorage("todayCalendarSelection") private var storedCalendarSelection = ""
 
     var body: some View {
         Form {
@@ -22,6 +24,7 @@ struct SettingsView: View {
             }
 
             Section("Nightly Ritual Reminder") {
+                Button("Open Notification Settings") { openNotificationSettings() }
                 Toggle("Remind me each evening", isOn: $reminderEnabled)
                 DatePicker(
                     "Reminder time",
@@ -46,11 +49,23 @@ struct SettingsView: View {
                     }
                     Button("Check Again") { calendar.refresh() }
                 }
+                if let error = calendar.errorMessage { Text(error).font(.caption).foregroundStyle(.red) }
+                if calendar.permissionState == .fullAccess {
+                    DisclosureGroup("Choose Calendars for Daily Planning") {
+                        CalendarSelectionView(calendars: calendar.calendars, selection: Binding(
+                            get: { CalendarSelection(storedValue: storedCalendarSelection) },
+                            set: { storedCalendarSelection = $0.storedValue }
+                        ))
+                    }
+                }
             }
         }
         .formStyle(.grouped)
         .padding(12)
         .frame(width: 500, height: 430)
+        .task { calendar.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in calendar.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in calendar.refresh() }
         .onChange(of: reminderEnabled) { _, enabled in updateReminder(enabled: enabled) }
         .onChange(of: reminderHour) { _, _ in updateReminder(enabled: reminderEnabled) }
         .onChange(of: reminderMinute) { _, _ in updateReminder(enabled: reminderEnabled) }

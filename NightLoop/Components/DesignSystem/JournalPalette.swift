@@ -2,10 +2,10 @@ import AppKit
 import SwiftUI
 
 enum JournalPalette {
-    static let leatherTop = adaptive(light: 0x721F30, dark: 0x3A0C15)
-    static let leatherBottom = adaptive(light: 0x4F111D, dark: 0x25070D)
-    static let card = adaptive(light: 0xE8D5AF, dark: 0xD8BE91)
-    static let cardOpaque = adaptive(light: 0xE8D5AF, dark: 0xD8BE91)
+    static let leatherTop = adaptive(light: 0x6E2430, dark: 0x6E2430)
+    static let leatherBottom = adaptive(light: 0x6E2430, dark: 0x6E2430)
+    static let card = adaptive(light: 0xDFCAA9, dark: 0xDFCAA9)
+    static let cardOpaque = adaptive(light: 0xDFCAA9, dark: 0xDFCAA9)
     static let raised = adaptive(light: 0x812A3A, dark: 0x591823)
     static let ink = adaptive(light: 0xFFF4DE, dark: 0xFAEED6)
     static let secondaryInk = adaptive(light: 0xE2C9B8, dark: 0xD5BCAE)
@@ -13,9 +13,20 @@ enum JournalPalette {
     static let paperSecondaryInk = adaptive(light: 0x715448, dark: 0x63483C)
     static let paperRule = adaptive(light: 0xB99B70, dark: 0xA8895F)
     static let ember = adaptive(light: 0xF3BC72, dark: 0xE5A45E)
+    static let headerGold = adaptive(light: 0xF4C97A, dark: 0xF4C97A)
     static let rule = adaptive(light: 0xA5505C, dark: 0x792B38)
+    static let paperCompletion = raised
     static let success = adaptive(light: 0xBFD18B, dark: 0xB5C986)
     static let danger = adaptive(light: 0xFFB0A8, dark: 0xF3A49D)
+    static let plannerCream = adaptive(light: 0xF7F3EC, dark: 0xEFE6D8)
+    static let plannerBorder = adaptive(light: 0xE2D6C3, dark: 0xCDBA9D)
+    static let plannerAccent = adaptive(light: 0x6E2430, dark: 0x6E2430)
+    static let plannerSheet = adaptive(light: 0xF2E9DB, dark: 0xE5D5BD)
+    static let timelineTan = adaptive(light: 0xC09A78, dark: 0xB58D6B)
+    static let timelineTerracotta = adaptive(light: 0xA96850, dark: 0x9B5D46)
+    static let timePickerCream = adaptive(light: 0xFAF6F0, dark: 0xFAF6F0)
+    static let timelineElapsed = adaptive(light: 0x8C3B47, dark: 0x8C3B47)
+    static let timelineRemaining = adaptive(light: 0xC5A67E, dark: 0xC5A67E)
 
     static func projectAccent(for tag: String?) -> Color {
         switch tag {
@@ -45,8 +56,8 @@ enum JournalPalette {
 }
 
 enum JournalTypography {
-    static let journalTitle = Font.system(.largeTitle, design: .serif, weight: .semibold)
-    static let sectionTitle = Font.system(.title3, design: .serif, weight: .semibold)
+    static let journalTitle = Font.system(.largeTitle, design: .rounded, weight: .semibold)
+    static let sectionTitle = Font.system(.title3, design: .rounded, weight: .semibold)
     static let date = Font.system(.subheadline, design: .rounded, weight: .medium)
     static let eyebrow = Font.system(.caption2, design: .rounded, weight: .bold)
 }

@@ -6,6 +6,18 @@ A compact macOS app for daily routines, calendars, reminders, home maintenance, 
 
 ## Features
 
+### Day Timeline
+
+Use the sun/moon button to switch between the Day timeline and the existing Night journal. Add a task with a title, start date/time, duration, and icon; click its title to edit or delete it. Tasks save locally and can be completed independently of the bubble's elapsed-time fill, with Undo for completion changes.
+
+The timeline updates each minute, compresses empty time, and shows timed appointments from your selected calendars as read-only. All-day events stay out of Day. Tasks work without calendar access.
+
+Choose one or several calendars from the timeline filter or Settings → Calendar. Selecting none hides appointments without hiding tasks. Day reports unavailable selections and refreshes when calendar data changes, the app becomes active, the Mac wakes, or the time zone changes. Revoking calendar access clears cached appointments; no calendar events are written or rescheduled by HomeBase.
+
+Tasks can repeat every day, on weekdays, or on selected days. Each occurrence has its own completion state. Editing a recurring task offers “Just this occurrence” or “This and future occurrences”; deleting offers the same scopes to skip one occurrence or stop future ones. Earlier schedules and completion history are kept.
+
+Drag a NightApp task onto a time in the Day timeline to reschedule it. The proposed time range appears while hovering, snaps to five-minute intervals, and preserves duration and completion. Recurring moves offer the same occurrence/future scope choices. Calendar appointments remain fixed. Use Undo to reverse a move; it refuses to overwrite a subsequent schedule edit. For series date changes or an overnight occurrence moved across its origin day, use the task editor (or choose Just this occurrence).
+
 ### Daily
 
 An expandable checklist organized into **Morning, Afternoon, and Night**.

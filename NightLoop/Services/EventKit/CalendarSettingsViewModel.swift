@@ -1,11 +1,13 @@
 import AppKit
 import EventKit
 import Foundation
+import Combine
 
 @MainActor
 final class CalendarSettingsViewModel: ObservableObject {
     @Published private(set) var permissionState: CalendarPermissionState
     @Published private(set) var isRequesting = false
+    @Published private(set) var calendars: [EKCalendar] = []
     @Published var errorMessage: String?
 
     private let permissionManager: CalendarPermissionManager
@@ -29,6 +31,8 @@ final class CalendarSettingsViewModel: ObservableObject {
 
     func refresh() {
         permissionState = permissionManager.state
+        calendars = CalendarSyncService(eventStore: permissionManager.eventStore).availableCalendars()
+        if permissionState == .fullAccess { errorMessage = nil }
     }
 
     func connect() async {
@@ -36,7 +40,8 @@ final class CalendarSettingsViewModel: ObservableObject {
         defer { isRequesting = false }
         do {
             _ = try await permissionManager.requestFullAccess()
-            permissionState = permissionManager.state
+            refresh()
+            errorMessage = nil
         } catch {
             permissionState = permissionManager.state
             errorMessage = error.localizedDescription

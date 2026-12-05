@@ -14,7 +14,10 @@ struct DailyCareView: View {
     @Query private var maintenance: [MaintenanceItem]
     let date: Date
     @ObservedObject var undoCoordinator: CompletionUndoCoordinator
-    @State private var isExpanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isExpanded = true
+    @State private var expandedPeriods: Set<DailyCarePeriod> = []
+    @State private var currentPeriod: DailyCarePeriod?
     @State private var selectedDetailStep: NightRoutineStep?
     @State private var showsEditor = false
     @State private var selectedCategory: RotatingCardCategory?
@@ -43,28 +46,40 @@ struct DailyCareView: View {
 
     var body: some View {
         DisclosureGroup(isExpanded: $isExpanded) {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
                 if let routine {
                     let visiblePeriods = DailyCarePeriod.allCases.filter { period in
                         visibleSteps.contains { DailyCareStepGroup.period(for: $0.id, in: groups) == period }
                     }
-                    if visiblePeriods.isEmpty {
-                        HStack {
-                            Spacer()
-                            editDailyButton
-                        }
-                    }
                     ForEach(visiblePeriods) { period in
                         let steps = visibleSteps.filter { DailyCareStepGroup.period(for: $0.id, in: groups) == period }
                         if !steps.isEmpty {
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack {
-                                    Text(period.title).font(.subheadline.weight(.semibold))
-                                    Spacer()
-                                    if period == visiblePeriods.first { editDailyButton }
+                            let count = steps.filter { stepIsComplete($0) }.count
+                            DisclosureGroup(isExpanded: periodExpansion(period)) {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    ForEach(steps) { step in stepRow(step, in: routine) }
                                 }
-                                ForEach(steps) { step in stepRow(step, in: routine) }
+                                .padding(.top, 6)
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Text(period.title).font(.subheadline.weight(.semibold))
+                                    if period == currentPeriod {
+                                        Text("Now").font(.caption2.weight(.semibold))
+                                            .padding(.horizontal, 6).padding(.vertical, 2)
+                                            .background(JournalPalette.paperRule.opacity(0.25), in: Capsule())
+                                    }
+                                    Spacer()
+                                    if count == steps.count {
+                                        Label("Complete", systemImage: "checkmark.circle.fill")
+                                            .foregroundStyle(JournalPalette.paperCompletion)
+                                    } else {
+                                        Text("\(count) of \(steps.count) complete")
+                                    }
+                                }
+                                .font(.caption)
                             }
+                            .tint(JournalPalette.paperInk)
+                            .disclosureGroupStyle(DailyDisclosureStyle(headerHeight: 32))
                         }
                     }
                 } else {
@@ -88,20 +103,39 @@ struct DailyCareView: View {
 
                 }
             }
-            .padding(.top, 12)
+            .padding(.top, 2)
         } label: {
             HStack {
                 Label("Daily", systemImage: "heart.text.square").font(JournalTypography.sectionTitle)
                 Spacer()
-                Text("\(completedCount) of \(visibleSteps.count) complete")
+                if !visibleSteps.isEmpty {
+                    ProgressView(value: Double(completedCount), total: Double(visibleSteps.count))
+                        .tint(JournalPalette.paperCompletion)
+                        .frame(width: 64)
+                        .accessibilityLabel("Daily progress")
+                }
+                Text(!visibleSteps.isEmpty && completedCount == visibleSteps.count
+                     ? "Daily complete" : "\(completedCount) of \(visibleSteps.count) complete")
                     .font(.caption).foregroundStyle(JournalPalette.paperSecondaryInk)
             }
+            .padding(.trailing, routine == nil ? 0 : 36)
             .contentShape(Rectangle())
         }
         .disclosureGroupStyle(DailyDisclosureStyle())
+        .overlay(alignment: .topTrailing) {
+            if routine != nil {
+                editDailyButton.frame(height: 44)
+            }
+        }
         .padding(16)
         .foregroundStyle(JournalPalette.paperInk)
         .journalCard()
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: completedCount)
+        .task(id: CivilDay(date: date).key) {
+            let today = Calendar.autoupdatingCurrent.isDateInToday(date)
+            currentPeriod = today ? DailyCarePeriod.current(at: .now) : nil
+            expandedPeriods = today ? Set([DailyCarePeriod.current(at: .now)]) : Set(DailyCarePeriod.allCases)
+        }
         .task(id: resolutionID) {
             do {
                 if let routine { try RoutineStore.ensureDailyExercise(routine, on: date, in: modelContext) }
@@ -144,9 +178,18 @@ struct DailyCareView: View {
         } message: { Text(errorMessage ?? "Please try again.") }
     }
 
+    private func periodExpansion(_ period: DailyCarePeriod) -> Binding<Bool> {
+        Binding(get: { expandedPeriods.contains(period) }, set: { expanded in
+            if expanded { expandedPeriods.insert(period) }
+            else { expandedPeriods.remove(period) }
+        })
+    }
+
     private var editDailyButton: some View {
         Button("Edit Daily", systemImage: "pencil") { showsEditor = true }
-            .buttonStyle(.borderless)
+            .labelStyle(.iconOnly)
+            .buttonStyle(JournalIconButtonStyle())
+            .help("Edit Daily")
     }
 
     @ViewBuilder private var editor: some View {
@@ -188,9 +231,8 @@ struct DailyCareView: View {
             Group {
                 if routineDetails.contains(where: { $0.stepID == step.id && !$0.titles.isEmpty }) {
                     HStack(spacing: 8) {
-                        Toggle(step.title, isOn: Binding(get: { completed }, set: { setCompletion($0, for: step, in: routine) }))
-                            .labelsHidden()
-                            .toggleStyle(.checkbox)
+                        Toggle(isOn: Binding(get: { completed }, set: { setCompletion($0, for: step, in: routine) })) { EmptyView() }
+                            .toggleStyle(JournalCompletionStyle(title: step.title))
                         Button { selectedDetailStep = step } label: {
                             habitLabel(step, showsDetailsArrow: true)
                             .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
@@ -203,7 +245,7 @@ struct DailyCareView: View {
                     Toggle(isOn: Binding(get: { completed }, set: { setCompletion($0, for: step, in: routine) })) {
                         habitLabel(step)
                     }
-                    .toggleStyle(.checkbox)
+                    .toggleStyle(JournalCompletionStyle(title: step.title))
                 }
             }
             .foregroundStyle(completed ? JournalPalette.paperSecondaryInk : JournalPalette.paperInk)
@@ -250,7 +292,7 @@ struct DailyCareView: View {
                     .foregroundStyle(completed ? JournalPalette.paperSecondaryInk : JournalPalette.paperInk)
             }
         }
-        .toggleStyle(.checkbox)
+        .toggleStyle(JournalCompletionStyle(title: title ?? category.title))
         .accessibilityLabel("\(title ?? category.title), \(selected?.optionName ?? "choose activity")")
     }
 
@@ -272,30 +314,43 @@ struct DailyCareView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .help("View chore details and history")
         }
-        .toggleStyle(.checkbox)
+        .toggleStyle(JournalCompletionStyle(title: chore.title))
         .accessibilityLabel(chore.title)
     }
 
     private func setChoreCompletion(_ completed: Bool, chore: MaintenanceItem) {
         do {
-            _ = try MaintenanceStore.setWeeklyCompletion(completed, for: chore, on: date, in: modelContext)
+            let change = try MaintenanceStore.setWeeklyCompletion(completed, for: chore, on: date, in: modelContext)
             choreToUncheck = nil
-            undoCoordinator.clear()
+            undoCoordinator.offer(message: completed ? "Completed \(chore.title)" : "Cleared \(chore.title)") {
+                do { try MaintenanceStore.undoWeeklyCompletion(change, for: chore, in: modelContext) }
+                catch { errorMessage = error.localizedDescription }
+            }
         } catch { errorMessage = error.localizedDescription }
     }
 
     private func setActivityCompletion(_ completed: Bool, selection: SlotSelectionHistory) {
         do {
+            let previousCompletion = selection.completedAt
             if completed { try TodayCardsStore.complete(selection, in: modelContext) }
             else { try TodayCardsStore.undoCompletion(selection, in: modelContext) }
-            undoCoordinator.clear()
+            undoCoordinator.offer(message: completed ? "Completed \(selection.optionName)" : "Unchecked \(selection.optionName)") {
+                do {
+                    selection.completedAt = previousCompletion
+                    try modelContext.save()
+                } catch { errorMessage = error.localizedDescription }
+            }
         } catch { errorMessage = error.localizedDescription }
     }
 
     private func setCompletion(_ completed: Bool, for step: NightRoutineStep, in routine: Routine) {
         do {
-            try updateCompletion(completed, for: step, in: routine, on: date)
-            undoCoordinator.clear()
+            let completionDate = date
+            try updateCompletion(completed, for: step, in: routine, on: completionDate)
+            undoCoordinator.offer(message: completed ? "Completed \(step.title)" : "Unchecked \(step.title)") {
+                do { try updateCompletion(!completed, for: step, in: routine, on: completionDate) }
+                catch { errorMessage = error.localizedDescription }
+            }
         } catch { errorMessage = error.localizedDescription }
     }
 
@@ -306,6 +361,8 @@ struct DailyCareView: View {
 }
 
 private struct DailyDisclosureStyle: DisclosureGroupStyle {
+    var headerHeight: CGFloat = 44
+
     func makeBody(configuration: Configuration) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
@@ -319,7 +376,7 @@ private struct DailyDisclosureStyle: DisclosureGroupStyle {
                         .accessibilityHidden(true)
                     configuration.label
                 }
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: headerHeight, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

@@ -1,3 +1,4 @@
+import EventKit
 import SwiftData
 import SwiftUI
 
@@ -11,11 +12,16 @@ struct RootView: View {
     @AppStorage("nightlyReminderMinute") private var reminderMinute = 0
     @StateObject private var dayCoordinator = JournalDayCoordinator()
     @StateObject private var undoCoordinator = CompletionUndoCoordinator()
+    @StateObject private var permissionSetup = FirstLaunchPermissionSetup()
+    @StateObject private var setupCalendars = CalendarSettingsViewModel()
+    @AppStorage("todayCalendarSelection") private var storedCalendarSelection = ""
     @State private var planningTomorrow = false
     @State private var calendarConnectionRevision = 0
     @State private var showsExperimentHistory = false
     @State private var showsWeeklyStats = false
     @State private var maintenancePage: MaintenanceKind?
+    @SceneStorage("showsDayTimeline") private var showsDayTimeline = false
+    @State private var timelineDate: Date?
 
     private var planningDate: Date {
         planningTomorrow
@@ -24,24 +30,35 @@ struct RootView: View {
     }
 
     var body: some View {
-        ZStack {
-            if let kind = maintenancePage {
-                MaintenancePage(kind: kind, date: dayCoordinator.visibleDate, undoCoordinator: undoCoordinator) {
-                    maintenancePage = nil
-                }
-                .transition(reviewTransition)
-            } else if showsWeeklyStats {
-                WeeklyStatsReviewView(date: dayCoordinator.visibleDate) {
-                    showsWeeklyStats = false
-                }
-                .transition(reviewTransition)
-            } else {
-                journal
+        VStack(spacing: 0) {
+            if maintenancePage == nil && !showsWeeklyStats {
+                header.padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 16)
+            }
+            ZStack {
+                if let kind = maintenancePage {
+                    MaintenancePage(kind: kind, date: dayCoordinator.visibleDate, undoCoordinator: undoCoordinator) {
+                        maintenancePage = nil
+                    }
                     .transition(reviewTransition)
+                } else if showsWeeklyStats {
+                    WeeklyStatsReviewView(date: dayCoordinator.visibleDate) {
+                        showsWeeklyStats = false
+                    }
+                    .transition(reviewTransition)
+                } else if showsDayTimeline {
+                    DayTimelineView(date: dayCoordinator.visibleDate,
+                        refreshRevision: dayCoordinator.calendarRefreshRevision + calendarConnectionRevision,
+                        undoCoordinator: undoCoordinator, selectedDate: $timelineDate)
+                    .transition(reviewTransition)
+                } else {
+                    journal
+                        .transition(reviewTransition)
+                }
             }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: showsWeeklyStats)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: maintenancePage)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: showsDayTimeline)
         .frame(minWidth: 380, minHeight: 520)
         .foregroundStyle(JournalPalette.ink)
         .background { LeatherJournalBackground() }
@@ -62,10 +79,42 @@ struct RootView: View {
             ExperimentHistoryView()
         }
         .task(id: reminderSyncID) {
+            let manager = CalendarPermissionManager(eventStore: EKEventStore())
+            let reminders = ReminderInboxService()
+            await permissionSetup.run(
+                calendarState: manager.state,
+                requestCalendar: { try await manager.requestFullAccess() },
+                remindersNeedRequest: reminders.authorizationStatus == .notDetermined,
+                requestReminders: { try await reminders.requestAccess() },
+                requestNotifications: { try await NightlyReminderScheduler.shared.requestPermissionIfNeeded() }
+            )
+            setupCalendars.refresh()
+            calendarConnectionRevision += 1
             await NightlyReminderScheduler.shared.synchronize(
                 isEnabled: reminderEnabled,
                 time: NightlyReminderTime(hour: reminderHour, minute: reminderMinute)
             )
+        }
+        .sheet(isPresented: $permissionSetup.showsCalendars) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Choose calendars for daily planning").font(.headline)
+                CalendarSelectionView(calendars: setupCalendars.calendars, selection: Binding(
+                    get: { CalendarSelection(storedValue: storedCalendarSelection) },
+                    set: { storedCalendarSelection = $0.storedValue }
+                ))
+                Button("Done") { permissionSetup.showsCalendars = false }
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding()
+        }
+        .alert("Permission Setup", isPresented: Binding(
+            get: { permissionSetup.errorMessage != nil && !permissionSetup.showsCalendars },
+            set: { if !$0 { permissionSetup.errorMessage = nil } }
+        )) {
+            Button("Settings") { openSettings() }
+            Button("Continue", role: .cancel) {}
+        } message: {
+            Text(permissionSetup.errorMessage ?? "You can manage access in Settings.")
         }
         .toolbar {
             ToolbarItem {
@@ -89,15 +138,15 @@ struct RootView: View {
 
     private var journal: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                header
+            VStack(alignment: .leading, spacing: 14) {
                 WeeklyGlanceStrip(referenceDate: planningDate)
                 DailyCareView(date: dayCoordinator.visibleDate, undoCoordinator: undoCoordinator)
                 calendarCard
                 JournalSection(title: planningTomorrow ? "Tomorrow's Cards" : "Today's Cards", systemImage: "sparkles") {
                     RoutineListView(
                         date: dayCoordinator.visibleDate,
-                        planningTomorrow: $planningTomorrow
+                        planningTomorrow: $planningTomorrow,
+                        undoCoordinator: undoCoordinator
                     )
                 } accessory: {
                     HStack(spacing: 6) {
@@ -116,7 +165,7 @@ struct RootView: View {
                     ProjectPickerView(undoCoordinator: undoCoordinator)
                 }
             }
-            .padding(24)
+            .padding(20)
         }
     }
 
@@ -148,61 +197,68 @@ struct RootView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 14) {
-            Image(systemName: "house.fill")
-                .font(.system(size: 24, weight: .medium))
-                .foregroundStyle(JournalPalette.ember)
-                .frame(width: 42, height: 42)
-                .background(JournalPalette.raised.opacity(0.72), in: Circle())
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
+        HStack(alignment: .center, spacing: 12) {
+            Button {
+                maintenancePage = nil
+                showsWeeklyStats = false
+                showsDayTimeline.toggle()
+            } label: {
+                Label(showsDayTimeline ? "Switch to Night" : "Switch to Day", systemImage: "moon.fill")
+                    .labelStyle(.iconOnly)
+                    .font(.system(size: 24, weight: .medium))
+                    .foregroundStyle(JournalPalette.headerGold)
+                    .frame(width: 42, height: 42)
+                    .background(JournalPalette.raised.opacity(0.72), in: Circle())
+                    .shadow(color: JournalPalette.headerGold.opacity(0.12), radius: 6)
+            }
+            .buttonStyle(.plain)
+            .help(showsDayTimeline ? "Switch to Night" : "Switch to Day")
+            .accessibilityIdentifier("day-night-switch")
+            VStack(alignment: .leading, spacing: 2) {
                 Text("YOUR DAILY HOME BASE")
                     .font(JournalTypography.eyebrow)
                     .tracking(1.4)
-                    .foregroundStyle(JournalPalette.ember)
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 10) {
-                        Text("HomeBase").font(JournalTypography.journalTitle).fixedSize()
-                        pageButtons
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("HomeBase").font(JournalTypography.journalTitle)
-                        pageButtons
-                    }
+                    .foregroundStyle(JournalPalette.headerGold)
+                HStack(spacing: 8) {
+                    Text("HomeBase")
+                        .font(.system(.title2, design: .rounded, weight: .semibold))
+                        .foregroundStyle(JournalPalette.timePickerCream)
+                        .fixedSize()
+                    pageButtons
                 }
-                Text(dayCoordinator.visibleDate.formatted(date: .complete, time: .omitted))
-                    .font(JournalTypography.date)
-                    .foregroundStyle(JournalPalette.secondaryInk)
+                Text((showsDayTimeline ? timelineDate ?? dayCoordinator.visibleDate : dayCoordinator.visibleDate)
+                    .formatted(.dateTime.weekday(.wide).day().month(.wide).year()))
+                    .font(.caption)
+                    .foregroundStyle(JournalPalette.timePickerCream.opacity(0.75))
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
     }
 
     private var pageButtons: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 6) {
             Button {
-                showsWeeklyStats = true
+                maintenancePage = nil
+                showsWeeklyStats.toggle()
             } label: {
                 Label("Weekly Stats", systemImage: "chart.bar.xaxis")
             }
             .labelStyle(.iconOnly)
-            .buttonStyle(.plain)
-            .foregroundStyle(JournalPalette.raised)
-            .padding(5)
-            .background(JournalPalette.card, in: Circle())
-            .frame(minWidth: 28, minHeight: 28)
-            .help("Open weekly stats")
+            .buttonStyle(PlannerViewSwitcherStyle(isActive: showsWeeklyStats))
+            .accessibilityAddTraits(showsWeeklyStats ? .isSelected : [])
+            .help("Weekly stats")
             ForEach(MaintenanceKind.allCases) { kind in
-                Button { maintenancePage = kind } label: {
+                Button {
+                    showsWeeklyStats = false
+                    maintenancePage = maintenancePage == kind ? nil : kind
+                } label: {
                     Label(kind.title, systemImage: kind.iconName)
                 }
                 .labelStyle(.iconOnly)
-                .buttonStyle(.plain)
-                .foregroundStyle(JournalPalette.raised)
-                .padding(5)
-                .background(JournalPalette.card, in: Circle())
-                .frame(minWidth: 28, minHeight: 28)
-                .help("Open \(kind.title.lowercased())")
+                .buttonStyle(PlannerViewSwitcherStyle(isActive: maintenancePage == kind))
+                .accessibilityAddTraits(maintenancePage == kind ? .isSelected : [])
+                .help(kind.title)
             }
         }
     }

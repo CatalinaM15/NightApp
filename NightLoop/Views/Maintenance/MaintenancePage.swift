@@ -221,9 +221,12 @@ private struct MaintenanceItemRow: View {
             Button("Edit", systemImage: "pencil") { showsEditor = true }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
+                .accessibilityLabel("Edit \(item.title)")
                 .help("Edit \(item.title)")
             if kind == .doctorVisits {
-                Button("Record Visit", action: open).buttonStyle(.borderless)
+                Button("Record Visit", action: open)
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Record visit for \(item.title)")
             } else {
                 Button(completed ? "Done" : "Done Today", systemImage: completed ? "checkmark.circle.fill" : "circle") {
                     do {
@@ -236,6 +239,7 @@ private struct MaintenanceItemRow: View {
                     } catch { errorMessage = error.localizedDescription }
                 }
                 .buttonStyle(.borderless)
+                .accessibilityLabel(completed ? "\(item.title), completed" : "Complete \(item.title)")
                 .disabled(completed)
             }
         }

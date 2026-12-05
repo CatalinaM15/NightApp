@@ -15,7 +15,12 @@ enum CalendarSyncError: LocalizedError {
 }
 
 @MainActor
-final class CalendarSyncService {
+final class CalendarSyncService: CalendarEventSource {
+    var permissionState: CalendarPermissionState { CalendarPermissionManager(eventStore: eventStore).state }
+
+    func requestFullAccess() async throws -> Bool {
+        try await CalendarPermissionManager(eventStore: eventStore).requestFullAccess()
+    }
     private let eventStore: EKEventStore
 
     init(eventStore: EKEventStore) {
@@ -52,6 +57,7 @@ final class CalendarSyncService {
         )
 
         let events = eventStore.events(matching: predicate).compactMap { event -> NightLoopCalendarEvent? in
+            guard let eventCalendar = event.calendar, let start = event.startDate, let end = event.endDate, end > start else { return nil }
             let isDeclined = event.attendees?.contains {
                 $0.isCurrentUser && $0.participantStatus == .declined
             } ?? false
@@ -60,15 +66,15 @@ final class CalendarSyncService {
                 isDeclinedByCurrentUser: isDeclined
             ) else { return nil }
 
-            let color = NSColor(cgColor: event.calendar.cgColor)?.usingColorSpace(.sRGB)
-            let stableID = "\(event.eventIdentifier ?? event.calendarItemIdentifier)-\(event.startDate.timeIntervalSinceReferenceDate)"
+            let color = NSColor(cgColor: eventCalendar.cgColor)?.usingColorSpace(.sRGB)
+            let stableID = "calendar-\(eventCalendar.calendarIdentifier)-\(event.eventIdentifier ?? event.calendarItemIdentifier)-\(start.timeIntervalSinceReferenceDate)"
             let mapped = NightLoopCalendarEvent(
                 id: stableID,
                 title: event.title?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty ?? "Untitled Event",
-                startDate: event.startDate,
-                endDate: event.endDate,
+                startDate: start,
+                endDate: end,
                 isAllDay: event.isAllDay,
-                calendarTitle: event.calendar.title,
+                calendarTitle: eventCalendar.title,
                 calendarColor: CalendarColorComponents(
                     red: Double(color?.redComponent ?? 0.55),
                     green: Double(color?.greenComponent ?? 0.28),

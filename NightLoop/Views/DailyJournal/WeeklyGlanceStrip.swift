@@ -24,7 +24,7 @@ struct WeeklyGlanceStrip: View {
                             .stroke(JournalPalette.rule, lineWidth: 0.75)
                     }
                 }
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: .ignore)
                 .accessibilityLabel(date.formatted(date: .complete, time: .omitted))
                 .accessibilityValue(isSelected(date) ? "Selected date" : "")
                 .accessibilityAddTraits(isSelected(date) ? .isSelected : [])
@@ -36,6 +36,7 @@ struct WeeklyGlanceStrip: View {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .stroke(JournalPalette.paperRule.opacity(0.65), lineWidth: 0.75)
         }
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("This week")
     }
 

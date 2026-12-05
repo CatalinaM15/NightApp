@@ -29,21 +29,22 @@ actor NightlyReminderScheduler {
 
     private let center = UNUserNotificationCenter.current()
 
-    func enable(at time: NightlyReminderTime) async throws {
+    func requestPermissionIfNeeded() async throws -> Bool {
         let settings = await center.notificationSettings()
         switch settings.authorizationStatus {
         case .notDetermined:
-            guard try await center.requestAuthorization(options: [.alert, .sound]) else {
-                throw NightlyReminderError.permissionDenied
-            }
+            return try await center.requestAuthorization(options: [.alert, .sound])
         case .denied:
-            throw NightlyReminderError.permissionDenied
+            return false
         case .authorized, .provisional, .ephemeral:
-            break
+            return true
         @unknown default:
-            throw NightlyReminderError.permissionDenied
+            return false
         }
+    }
 
+    func enable(at time: NightlyReminderTime) async throws {
+        guard try await requestPermissionIfNeeded() else { throw NightlyReminderError.permissionDenied }
         try await schedule(at: time)
     }
 

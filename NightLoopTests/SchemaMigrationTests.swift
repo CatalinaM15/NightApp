@@ -21,7 +21,7 @@ struct SchemaMigrationTests {
             container.mainContext.insert(MaintenanceRecord(date: Date(), item: first))
             try container.mainContext.save()
         }
-        let schema = Schema(versionedSchema: NightLoopSchemaV11.self)
+        let schema = Schema(versionedSchema: NightLoopSchemaV13.self)
         do {
             let container = try ModelContainer(for: schema, migrationPlan: NightLoopMigrationPlan.self,
                 configurations: ModelConfiguration("Order", schema: schema, url: url, cloudKitDatabase: .none))
@@ -58,7 +58,7 @@ struct SchemaMigrationTests {
             container.mainContext.insert(DailyStepSchedule(stepID: stepID, draft: DailyStepScheduleDraft()))
             try container.mainContext.save()
         }
-        let schema = Schema(versionedSchema: NightLoopSchemaV11.self)
+        let schema = Schema(versionedSchema: NightLoopSchemaV13.self)
         let container = try ModelContainer(for: schema, migrationPlan: NightLoopMigrationPlan.self,
             configurations: ModelConfiguration("Details", schema: schema, url: url, cloudKitDatabase: .none))
         let context = container.mainContext
@@ -93,7 +93,7 @@ struct SchemaMigrationTests {
             try oldContainer.mainContext.save()
         }
 
-        let newSchema = Schema(versionedSchema: NightLoopSchemaV11.self)
+        let newSchema = Schema(versionedSchema: NightLoopSchemaV13.self)
         let newConfiguration = ModelConfiguration("Migration", schema: newSchema, url: storeURL, cloudKitDatabase: .none)
         let migratedContainer = try ModelContainer(
             for: newSchema,

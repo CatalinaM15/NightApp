@@ -1,6 +1,7 @@
 import AppKit
 import EventKit
 import Foundation
+import Combine
 
 @MainActor
 final class TomorrowEventsViewModel: ObservableObject {
@@ -10,18 +11,19 @@ final class TomorrowEventsViewModel: ObservableObject {
     @Published private(set) var isLoading = false
     @Published private(set) var errorMessage: String?
 
-    private let permissionManager: CalendarPermissionManager
-    private let syncService: CalendarSyncService
+    private let source: any CalendarEventSource
 
-    init(eventStore: EKEventStore = EKEventStore()) {
-        let permissionManager = CalendarPermissionManager(eventStore: eventStore)
-        self.permissionManager = permissionManager
-        self.syncService = CalendarSyncService(eventStore: eventStore)
-        self.permissionState = permissionManager.state
+    convenience init(eventStore: EKEventStore = EKEventStore()) {
+        self.init(source: CalendarSyncService(eventStore: eventStore))
+    }
+
+    init(source: any CalendarEventSource) {
+        self.source = source
+        permissionState = source.permissionState
     }
 
     func refresh(for date: Date, selection: CalendarSelection = CalendarSelection(), entireWeek: Bool = false) async {
-        permissionState = permissionManager.state
+        permissionState = source.permissionState
         guard permissionState == .fullAccess else {
             events = []
             calendars = []
@@ -32,11 +34,16 @@ final class TomorrowEventsViewModel: ObservableObject {
         isLoading = true
         defer { isLoading = false }
         do {
-            calendars = syncService.availableCalendars()
-            events = try syncService.fetchEvents(on: date, selection: selection, entireWeek: entireWeek)
+            calendars = source.availableCalendars()
+            let fetched = try source.fetchEvents(on: date, calendar: .autoupdatingCurrent, selection: selection, entireWeek: entireWeek)
+            permissionState = source.permissionState
+            if permissionState == .fullAccess { events = fetched }
+            else { events = []; calendars = [] }
             errorMessage = nil
         } catch {
+            permissionState = source.permissionState
             events = []
+            if permissionState != .fullAccess { calendars = [] }
             errorMessage = error.localizedDescription
         }
     }
@@ -45,11 +52,14 @@ final class TomorrowEventsViewModel: ObservableObject {
         isLoading = true
         defer { isLoading = false }
         do {
-            _ = try await permissionManager.requestFullAccess()
-            permissionState = permissionManager.state
+            if source.permissionState == .notDetermined || source.permissionState == .writeOnly {
+                _ = try await source.requestFullAccess()
+            }
+            permissionState = source.permissionState
             await refresh(for: date, selection: selection, entireWeek: entireWeek)
         } catch {
-            permissionState = permissionManager.state
+            permissionState = source.permissionState
+            if permissionState != .fullAccess { events = []; calendars = [] }
             errorMessage = error.localizedDescription
         }
     }

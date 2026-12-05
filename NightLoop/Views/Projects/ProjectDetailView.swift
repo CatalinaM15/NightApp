@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ProjectDetailView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let project: NightProject
     let activeProjects: [NightProject]
@@ -120,40 +121,19 @@ struct ProjectDetailView: View {
                 .frame(minWidth: 220)
             }
             Spacer()
-            Button {
-                showsProjectEditor = true
-            } label: {
-                Label("Edit Project", systemImage: "pencil")
+            Button("Add step", systemImage: "plus") { showsNewStep = true }
+                .buttonStyle(.borderless)
+                .help("Add a step to this project")
+            Menu("Project actions", systemImage: "ellipsis") {
+                Button("Edit project", systemImage: "pencil") { showsProjectEditor = true }
+                Button("New project", systemImage: "plus", action: createProject)
+                Button("Quick Add project", systemImage: "text.badge.plus", action: quickAddProject)
+                Button("Completed projects", systemImage: "archivebox", action: showCompletedProjects)
             }
             .labelStyle(.iconOnly)
-            .buttonStyle(JournalIconButtonStyle())
-            .help("Edit project")
-            Button(action: showCompletedProjects) {
-                Label("Completed Projects", systemImage: "archivebox")
-            }
-            .labelStyle(.iconOnly)
-            .buttonStyle(JournalIconButtonStyle())
-            .help("Completed projects")
-            Button(action: quickAddProject) {
-                Label("Quick Add Project", systemImage: "text.badge.plus")
-            }
-            .labelStyle(.iconOnly)
-            .buttonStyle(JournalIconButtonStyle())
-            .help("Quick Add project")
-            Button {
-                showsNewStep = true
-            } label: {
-                Label("Add Step", systemImage: "plus.circle")
-            }
-            .labelStyle(.iconOnly)
-            .buttonStyle(JournalIconButtonStyle())
-            .help("Add step")
-            Button(action: createProject) {
-                Label("New Project", systemImage: "plus")
-            }
-            .labelStyle(.iconOnly)
-            .buttonStyle(JournalIconButtonStyle())
-            .help("New project")
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("More project actions")
         }
     }
 
@@ -166,6 +146,7 @@ struct ProjectDetailView: View {
                 .foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: project.completedStepCount)
     }
 
     private var emptyProjectCompletion: some View {
@@ -272,7 +253,7 @@ private struct ProjectStepRow: View {
             .disabled(step.isCompleted)
             .accessibilityLabel(step.isCompleted ? "\(step.title), completed" : "Complete \(step.title)")
             .frame(minWidth: 28, minHeight: 28)
-            .foregroundStyle(step.isCompleted ? Color(red: 0.24, green: 0.42, blue: 0.25) : JournalPalette.paperSecondaryInk)
+            .foregroundStyle(step.isCompleted ? JournalPalette.paperCompletion : JournalPalette.paperSecondaryInk)
 
             Text(step.title)
                 .strikethrough(step.isCompleted)

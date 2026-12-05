@@ -43,7 +43,7 @@ struct JournalCardModifier: ViewModifier {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .stroke(JournalPalette.paperRule.opacity(0.72), lineWidth: 0.75)
             }
-            .shadow(color: .black.opacity(reduceTransparency ? 0 : 0.18), radius: 10, y: 5)
+            .shadow(color: .black.opacity(reduceTransparency ? 0 : 0.07), radius: 4, y: 2)
     }
 }
 

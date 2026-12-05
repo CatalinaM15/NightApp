@@ -4,6 +4,14 @@ import SwiftData
 enum DailyCarePeriod: String, CaseIterable, Identifiable {
     case morning, afternoon, night
 
+    static func current(at date: Date, calendar: Calendar = .autoupdatingCurrent) -> Self {
+        switch calendar.component(.hour, from: date) {
+        case 0..<12: .morning
+        case 12..<17: .afternoon
+        default: .night
+        }
+    }
+
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
 }
