@@ -96,6 +96,18 @@ struct HabitExchangeTests {
         #expect(log.days == [.init(habitId: "habit-walk", date: "2026-12-14"), .init(habitId: "habit-walk", date: "2026-12-16")])
     }
 
+    @Test func trialStatsCountOnlyFromTheTrialStart() throws {
+        let (container, context, _, defaults) = try setUp(); _ = container
+        let fromTuesday = Self.planFixture.replacingOccurrences(of: "\"from\":\"2026-12-14\"", with: "\"from\":\"2026-12-15\"")
+        try HabitExchange.importPlan(try HabitExchange.decodePlan(Data(fromTuesday.utf8)), on: date(13), defaults: defaults, in: context)
+        var monday = calendar
+        monday.firstWeekday = 2
+        let stats = WeeklyStatsCalculator.calculate(on: date(16), options: [], history: [],
+            routines: try context.fetch(FetchDescriptor<Routine>()), planLinks: try context.fetch(FetchDescriptor<HabitPlanLink>()), calendar: monday)
+        let trial = try #require(stats.experimentHabits.first { $0.name == "Skincare de noche" })
+        #expect(trial.scheduledDays == 2 && trial.trialDay == 2 && trial.trialDays == 21)
+    }
+
     @Test func rejectsFilesThatAreNotAHabitPlan() {
         #expect(throws: HabitExchangeError.unsupportedFile) { try HabitExchange.decodePlan(Data(#"{"format":"other"}"#.utf8)) }
         let backwards = Self.planFixture.replacingOccurrences(of: "\"from\":\"2026-12-14\"", with: "\"from\":\"2026-12-30\"")

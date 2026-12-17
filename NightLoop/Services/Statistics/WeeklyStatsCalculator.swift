@@ -136,7 +136,9 @@ enum WeeklyStatsCalculator {
             .sorted { ($0.cardSlot ?? 0) < ($1.cardSlot ?? 0) }
             .flatMap { $0.steps.sorted { $0.order < $1.order } }
             .map { step in
-                var stat = HabitWeekStat(id: step.id, name: step.title, completedDays: doneDays(step, elapsed), scheduledDays: elapsed.count)
+                let start = planLinks.first { $0.stepID == step.id }?.trialStartDate.map { calendar.startOfDay(for: $0) }
+                let days = elapsed.filter { $0 >= (start ?? .distantPast) } // a trial only counts from its first day
+                var stat = HabitWeekStat(id: step.id, name: step.title, completedDays: doneDays(step, days), scheduledDays: days.count)
                 if let link = planLinks.first(where: { $0.stepID == step.id }), let start = link.trialStartDate, let total = link.trialDays {
                     stat.trialDay = (calendar.dateComponents([.day], from: calendar.startOfDay(for: start), to: today).day ?? 0) + 1
                     stat.trialDays = total

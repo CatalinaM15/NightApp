@@ -136,7 +136,7 @@ struct WeeklyStatsReviewView: View {
 
     private func days(_ habit: HabitWeekStat) -> String {
         let week = "\(habit.completedDays) of \(habit.scheduledDays) days"
-        guard let day = habit.trialDay, let total = habit.trialDays else { return week }
+        guard let day = habit.trialDay, day >= 1, let total = habit.trialDays else { return week } // imported on the weekend, the trial starts Monday
         return "\(week) · day \(min(day, total)) of \(total)"
     }
 
