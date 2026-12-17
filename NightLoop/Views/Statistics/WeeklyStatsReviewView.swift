@@ -9,6 +9,8 @@ struct WeeklyStatsReviewView: View {
     @Query private var activityLinks: [DailyStepActivityLink]
     @Query private var planLinks: [HabitPlanLink]
 
+    @State private var experimentGridWidth: CGFloat = 0
+
     let date: Date
     let close: () -> Void
     let openMaintenance: (MaintenanceKind) -> Void
@@ -22,6 +24,7 @@ struct WeeklyStatsReviewView: View {
 
     var body: some View {
         let stats = self.stats
+        let experiments = routines.filter { ($0.cardSlot ?? 0) > 4 }
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(alignment: .top) {
@@ -56,13 +59,32 @@ struct WeeklyStatsReviewView: View {
                     Text(stats.hobbiesDone.isEmpty ? "No hobbies completed yet this week." : "This week you did: \(stats.hobbiesDone.joined(separator: ", ")).")
                 }
                 statCard("Daily", icon: "heart.text.square") {
-                    DailyWeeklyStatsView(stats: stats)
+                    dailyBars(stats.dailyDays)
+                    if stats.dailyHabitsScheduled == 0 {
+                        Text("No routine habits scheduled yet this week.").foregroundStyle(.secondary)
+                    } else {
+                        HStack(spacing: 12) {
+                            Text(stats.dailyCompletionRate.formatted(.percent.precision(.fractionLength(0))))
+                                .font(.title2.weight(.semibold))
+                            JournalProgressBar(value: stats.dailyCompletionRate)
+                        }
+                        Text("\(stats.dailyHabitsCompleted) of \(stats.dailyHabitsScheduled) habits completed")
+                            .font(.caption)
+                        DailyWeeklyHabitsView(habits: stats.dailyHabits)
+                    }
                 }
                 statCard("Experiments", icon: "flask") {
-                    ExperimentWeeklyStatsView(
-                        routines: routines.filter { (5...7).contains($0.cardSlot ?? 0) },
-                        habits: stats.experimentHabits
-                    )
+                    if experiments.isEmpty {
+                        Text("No active experiments.").foregroundStyle(.secondary)
+                    } else {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .topLeading), count: experimentGridWidth >= 324 ? 2 : 1), alignment: .leading, spacing: 16) {
+                            ForEach(experiments) { routine in
+                                ExperimentCalendarView(routine: routine)
+                            }
+                        }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { experimentGridWidth = $0 }
+                        ExperimentWeeklyHabitsView(routines: experiments, habits: stats.experimentHabits)
+                    }
                 }
                 comingUp
             }
@@ -78,6 +100,34 @@ struct WeeklyStatsReviewView: View {
         if !items.isEmpty {
             ComingUpSectionView(items: items, appointments: appointments, date: date,
                 isExpanded: $comingUpExpanded, openMaintenance: openMaintenance)
+        }
+    }
+
+    private func dailyBars(_ days: [DailyHabitStat]) -> some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            ForEach(days) { day in
+                VStack(spacing: 6) {
+                    Text(day.isFuture || day.scheduled == 0 ? "—" : day.completionRate.formatted(.percent.precision(.fractionLength(0))))
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(JournalPalette.paperSecondaryInk)
+                    ZStack(alignment: .bottom) {
+                        RoundedRectangle(cornerRadius: 5).fill(JournalPalette.paperRule.opacity(0.25))
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill(JournalPalette.raised)
+                            .frame(height: 80 * day.completionRate)
+                    }
+                    .frame(height: 80)
+                    .opacity(day.isFuture ? 0.35 : 1)
+                    Text(day.date.formatted(.dateTime.weekday(.abbreviated)))
+                        .font(.caption2)
+                        .foregroundStyle(JournalPalette.paperSecondaryInk)
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(day.date.formatted(.dateTime.weekday(.wide)))
+                .accessibilityValue(day.isFuture ? "Upcoming" : day.scheduled == 0 ? "No habits scheduled" : "\(day.completed) of \(day.scheduled) habits completed")
+                .help(day.isFuture ? "Upcoming" : "\(day.completed) of \(day.scheduled) habits completed")
+            }
         }
     }
 
