@@ -13,7 +13,7 @@ struct ExperimentWeeklyHabitsView: View {
                 ForEach(routineHabits) { habit in
                     // Mirrors ExperimentCalendarView's top: name on its title line, dots on its weekday row.
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(habit.name).font(.subheadline).lineLimit(1)
+                        Text(habit.name).font(.subheadline).lineLimit(1).foregroundStyle(JournalPalette.plannerAccent)
                         HabitWeekDots(days: habit.days).frame(height: 16)
                     }
                     .accessibilityElement(children: .combine)
