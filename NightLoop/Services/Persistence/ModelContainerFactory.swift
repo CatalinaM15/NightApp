@@ -9,7 +9,7 @@ enum ModelContainerFactory {
         return try makeContainer()
     }
     static func makeContainer(inMemory: Bool = false) throws -> ModelContainer {
-        let schema = Schema(versionedSchema: NightLoopSchemaV17.self)
+        let schema = Schema(versionedSchema: NightLoopSchemaV18.self)
         let configuration = ModelConfiguration(
             "NightLoopLocal",
             schema: schema,

@@ -7,6 +7,7 @@ struct WeeklyStatsReviewView: View {
     @Query(sort: \Routine.cardSlot) private var routines: [Routine]
     @Query private var schedules: [DailyStepSchedule]
     @Query private var activityLinks: [DailyStepActivityLink]
+    @Query private var planLinks: [HabitPlanLink]
 
     @State private var experimentGridWidth: CGFloat = 0
 
@@ -18,7 +19,7 @@ struct WeeklyStatsReviewView: View {
     @Query private var maintenanceItems: [MaintenanceItem]
 
     private var stats: WeeklyStatsSnapshot {
-        WeeklyStatsCalculator.calculate(on: date, options: options, history: history, routines: routines, schedules: schedules, activityLinks: activityLinks)
+        WeeklyStatsCalculator.calculate(on: date, options: options, history: history, routines: routines, schedules: schedules, activityLinks: activityLinks, planLinks: planLinks)
     }
 
     var body: some View {
@@ -68,6 +69,9 @@ struct WeeklyStatsReviewView: View {
                         }
                         Text("\(stats.dailyHabitsCompleted) of \(stats.dailyHabitsScheduled) habits completed")
                             .font(.caption)
+                        ForEach(stats.dailyHabits) { habit in
+                            statLine(habit.name, value: days(habit))
+                        }
                     }
                 }
                 statCard("Experiments", icon: "flask") {
@@ -80,6 +84,9 @@ struct WeeklyStatsReviewView: View {
                             }
                         }
                         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { experimentGridWidth = $0 }
+                        ForEach(stats.experimentHabits) { habit in
+                            statLine(habit.name, value: days(habit))
+                        }
                     }
                 }
                 comingUp
@@ -125,6 +132,12 @@ struct WeeklyStatsReviewView: View {
                 .help(day.isFuture ? "Upcoming" : "\(day.completed) of \(day.scheduled) habits completed")
             }
         }
+    }
+
+    private func days(_ habit: HabitWeekStat) -> String {
+        let week = "\(habit.completedDays) of \(habit.scheduledDays) days"
+        guard let day = habit.trialDay, let total = habit.trialDays else { return week }
+        return "\(week) · day \(min(day, total)) of \(total)"
     }
 
     private func ratio(_ completed: Int) -> some View {

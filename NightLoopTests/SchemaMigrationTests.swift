@@ -33,6 +33,32 @@ struct SchemaMigrationTests {
         #expect(try migrated.mainContext.fetch(FetchDescriptor<ExperimentPeriod>()).first?.durationDays == 21)
     }
 
+    @Test func versionEighteenKeepsDailyHistoryWhenAddingHabitLinks() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appending(path: "Links.store")
+        let stepID = UUID()
+        do {
+            let schema = Schema(versionedSchema: NightLoopSchemaV17.self)
+            let container = try ModelContainer(for: schema, configurations: ModelConfiguration("Links", schema: schema, url: url, cloudKitDatabase: .none))
+            let routine = Routine(title: "Daily", isGrouped: true, cardSlot: 4)
+            container.mainContext.insert(routine)
+            let step = NightRoutineStep(id: stepID, title: "Skin care", order: 0, routine: routine)
+            container.mainContext.insert(step)
+            container.mainContext.insert(NightRoutineStepCompletion(date: .now, step: step))
+            try container.mainContext.save()
+        }
+        let schema = Schema(versionedSchema: NightLoopSchemaV18.self)
+        let migrated = try ModelContainer(for: schema, migrationPlan: NightLoopMigrationPlan.self,
+            configurations: ModelConfiguration("Links", schema: schema, url: url, cloudKitDatabase: .none))
+        let step = try #require(try migrated.mainContext.fetch(FetchDescriptor<NightRoutineStep>()).first)
+        #expect(step.id == stepID && step.completions.count == 1)
+        migrated.mainContext.insert(HabitPlanLink(stepID: stepID, habitID: "habit-skin"))
+        try migrated.mainContext.save()
+        #expect(try migrated.mainContext.fetch(FetchDescriptor<HabitPlanLink>()).first?.habitID == "habit-skin")
+    }
+
     @Test func versionTenPreservesChoresAndSavesOrderAcrossReopening() throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
