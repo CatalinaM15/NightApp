@@ -72,11 +72,10 @@ struct DailyCareView: View {
                                     if count == steps.count {
                                         Label("Complete", systemImage: "checkmark.circle.fill")
                                             .foregroundStyle(JournalPalette.paperCompletion)
-                                    } else {
-                                        Text("\(count) of \(steps.count) complete")
                                     }
                                 }
                                 .font(.caption)
+                                .accessibilityValue("\(count) of \(steps.count) complete") // the count shows once, in the Daily header
                             }
                             .tint(JournalPalette.paperInk)
                             .disclosureGroupStyle(DailyDisclosureStyle(headerHeight: 32))

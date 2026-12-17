@@ -115,6 +115,30 @@ struct HabitExchangeTests {
             routines: try context.fetch(FetchDescriptor<Routine>()), planLinks: try context.fetch(FetchDescriptor<HabitPlanLink>()), calendar: monday)
         let trial = try #require(stats.experimentHabits.first { $0.name == "Skincare de noche" })
         #expect(trial.scheduledDays == 2 && trial.trialDay == 2 && trial.trialDays == 21)
+        #expect(trial.days.map(\.state) == [.off, .missed, .missed, .upcoming, .upcoming, .upcoming, .upcoming])
+    }
+
+    @Test func exerciseHabitStaysOnItsDailyCardEvenOnTrial() throws {
+        let (container, context, daily, defaults) = try setUp(); _ = container
+        let exercise = try RoutineStore.ensureDailyExercise(daily, on: date(14), in: context)
+        context.insert(HabitPlanLink(stepID: UUID(), habitID: "habit-exercise", trialStartDate: date(14), trialDays: 30)) // left over from the old import
+        context.insert(SlotSelectionHistory(category: .exercise, optionName: "Run", date: date(15), completedAt: date(15), calendar: calendar))
+        context.insert(SlotSelectionHistory(category: .exercise, optionName: "Gym", date: date(16), calendar: calendar)) // planned, not done
+        try context.save()
+        let withExercise = Self.planFixture.replacingOccurrences(of: "\"habits\":[",
+            with: #""habits":[{"id":"habit-exercise","title":"Exercise","kind":"trial","weekdays":[1,3,5],"trialDays":null},"#)
+
+        try HabitExchange.importPlan(try HabitExchange.decodePlan(Data(withExercise.utf8)), on: date(14), defaults: defaults, in: context)
+
+        let link = try #require(try context.fetch(FetchDescriptor<HabitPlanLink>()).first { $0.habitID == "habit-exercise" })
+        #expect(link.stepID == exercise.id && link.trialDays == nil)
+        #expect(exercise.routine === daily)
+        let trial = try #require(try context.fetch(FetchDescriptor<Routine>()).first { $0.title == HabitExchange.trialRoutineTitle })
+        #expect(trial.steps.map(\.title) == ["Skincare de noche"])
+        let schedule = try #require(try context.fetch(FetchDescriptor<DailyStepSchedule>()).first { $0.stepID == exercise.id })
+        #expect(schedule.weekdaysMask == RoutineSchedule.allDaysMask)
+        let log = try HabitExchange.exportLog(calendar: calendar, defaults: defaults, in: context)
+        #expect(log.days.filter { $0.habitId == "habit-exercise" } == [.init(habitId: "habit-exercise", date: "2026-12-15")])
     }
 
     @Test func rejectsFilesThatAreNotAHabitPlan() {

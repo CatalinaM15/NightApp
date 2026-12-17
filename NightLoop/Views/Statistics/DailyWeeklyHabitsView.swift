@@ -9,7 +9,7 @@ struct DailyWeeklyHabitsView: View {
         let habitsByPeriod = Dictionary(grouping: habits) {
             DailyCareStepGroup.period(for: $0.id, in: groups)
         }
-        VStack(spacing: 6) {
+        VStack(spacing: 14) {
             ForEach(DailyCarePeriod.allCases) { period in
                 if let habits = habitsByPeriod[period] {
                     DailyWeeklyPeriodView(period: period, habits: habits)

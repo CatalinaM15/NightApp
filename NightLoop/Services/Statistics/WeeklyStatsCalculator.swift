@@ -20,6 +20,15 @@ struct HabitWeekStat: Identifiable, Equatable {
     let scheduledDays: Int
     var trialDay: Int? = nil
     var trialDays: Int? = nil
+    var days: [HabitDay] = []
+}
+
+/// One day of a habit's week: done, missed, not scheduled ("off") or still ahead.
+struct HabitDay: Identifiable, Equatable {
+    enum State { case done, missed, off, upcoming }
+    let date: Date
+    let state: State
+    var id: Date { date }
 }
 
 struct DailyHabitStat: Identifiable, Equatable {
@@ -119,17 +128,21 @@ enum WeeklyStatsCalculator {
                 )
             }
 
-        let elapsed = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: weekStart) }.filter { $0 <= today }
-        func doneDays(_ step: NightRoutineStep, _ days: [Date]) -> Int {
-            days.filter { RoutineGroupCompletionStore.isComplete(step, on: $0, calendar: calendar) }.count
+        let week = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: weekStart) }
+        func habitStat(_ step: NightRoutineStep, counts: (Date) -> Bool) -> HabitWeekStat {
+            let days = week.map { day in
+                HabitDay(date: day, state: day > today ? .upcoming : !counts(day) ? .off
+                    : RoutineGroupCompletionStore.isComplete(step, on: day, calendar: calendar) ? .done : .missed)
+            }
+            return HabitWeekStat(id: step.id, name: step.title, completedDays: days.filter { $0.state == .done }.count,
+                                 scheduledDays: days.filter { $0.state == .done || $0.state == .missed }.count, days: days)
         }
         let dailyHabits = habits.sorted { $0.order < $1.order }.map { step in
-            let days = elapsed.filter {
+            habitStat(step) {
                 CivilDay(date: $0, calendar: calendar).key >= (dailyCare?.activePeriodStartedDayKey ?? "")
                     && (dailyCare?.isScheduled(on: $0, calendar: calendar) ?? false)
                     && DailyStepSchedule.includes(step.id, on: $0, in: schedules, calendar: calendar)
             }
-            return HabitWeekStat(id: step.id, name: step.title, completedDays: doneDays(step, days), scheduledDays: days.count)
         }
         let experimentHabits = routines
             .filter { (5...7).contains($0.cardSlot ?? 0) }
@@ -137,8 +150,7 @@ enum WeeklyStatsCalculator {
             .flatMap { $0.steps.sorted { $0.order < $1.order } }
             .map { step in
                 let start = planLinks.first { $0.stepID == step.id }?.trialStartDate.map { calendar.startOfDay(for: $0) }
-                let days = elapsed.filter { $0 >= (start ?? .distantPast) } // a trial only counts from its first day
-                var stat = HabitWeekStat(id: step.id, name: step.title, completedDays: doneDays(step, days), scheduledDays: days.count)
+                var stat = habitStat(step) { $0 >= (start ?? .distantPast) } // a trial only counts from its first day
                 if let link = planLinks.first(where: { $0.stepID == step.id }), let start = link.trialStartDate, let total = link.trialDays {
                     stat.trialDay = (calendar.dateComponents([.day], from: calendar.startOfDay(for: start), to: today).day ?? 0) + 1
                     stat.trialDays = total

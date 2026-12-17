@@ -15,6 +15,7 @@ struct WeeklyStatsReviewView: View {
     let close: () -> Void
     let openMaintenance: (MaintenanceKind) -> Void
     @AppStorage("statisticsComingUpExpanded") private var comingUpExpanded = false
+    @AppStorage("statisticsDailyHabitsExpanded") private var dailyHabitsExpanded = false
     @Query private var appointments: [DoctorAppointment]
     @Query private var maintenanceItems: [MaintenanceItem]
 
@@ -41,6 +42,7 @@ struct WeeklyStatsReviewView: View {
                             .contentShape(Rectangle())
                     }
                         .accessibilityLabel("Return Home")
+                        .keyboardShortcut(.cancelAction)
                         .buttonStyle(.plain)
                         .foregroundStyle(JournalPalette.raised)
                         .background(JournalPalette.card, in: Circle())
@@ -59,18 +61,19 @@ struct WeeklyStatsReviewView: View {
                     Text(stats.hobbiesDone.isEmpty ? "No hobbies completed yet this week." : "This week you did: \(stats.hobbiesDone.joined(separator: ", ")).")
                 }
                 statCard("Daily", icon: "heart.text.square") {
-                    dailyBars(stats.dailyDays)
                     if stats.dailyHabitsScheduled == 0 {
-                        Text("No routine habits scheduled yet this week.").foregroundStyle(.secondary)
+                        dailyBars(stats.dailyDays)
+                        Text("No routine habits scheduled yet this week.").foregroundStyle(JournalPalette.paperSecondaryInk)
                     } else {
-                        HStack(spacing: 12) {
-                            Text(stats.dailyCompletionRate.formatted(.percent.precision(.fractionLength(0))))
-                                .font(.title2.weight(.semibold))
-                            JournalProgressBar(value: stats.dailyCompletionRate)
+                        Text(dailySummary(stats)).font(.headline)
+                        dailyBars(stats.dailyDays)
+                        Divider()
+                        DisclosureGroup(isExpanded: $dailyHabitsExpanded) {
+                            DailyWeeklyHabitsView(habits: stats.dailyHabits).padding(.top, 8)
+                        } label: {
+                            Text("Habits").font(.subheadline.weight(.semibold))
                         }
-                        Text("\(stats.dailyHabitsCompleted) of \(stats.dailyHabitsScheduled) habits completed")
-                            .font(.caption)
-                        DailyWeeklyHabitsView(habits: stats.dailyHabits)
+                        .tint(JournalPalette.plannerAccent)
                     }
                 }
                 statCard("Experiments", icon: "flask") {
@@ -80,10 +83,16 @@ struct WeeklyStatsReviewView: View {
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .topLeading), count: experimentGridWidth >= 324 ? 2 : 1), alignment: .leading, spacing: 16) {
                             ForEach(experiments) { routine in
                                 ExperimentCalendarView(routine: routine)
+                                // Only habits on trial from LifePlanner get "x of y days", in their own cell right after their calendar.
+                                let trialHabits = stats.experimentHabits.filter { habit in
+                                    routine.steps.contains { $0.id == habit.id } && planLinks.contains { $0.stepID == habit.id }
+                                }
+                                if !trialHabits.isEmpty {
+                                    ExperimentWeeklyHabitsView(routine: routine, habits: trialHabits)
+                                }
                             }
                         }
                         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { experimentGridWidth = $0 }
-                        ExperimentWeeklyHabitsView(routines: experiments, habits: stats.experimentHabits)
                     }
                 }
                 comingUp
@@ -101,6 +110,12 @@ struct WeeklyStatsReviewView: View {
             ComingUpSectionView(items: items, appointments: appointments, date: date,
                 isExpanded: $comingUpExpanded, openMaintenance: openMaintenance)
         }
+    }
+
+    private func dailySummary(_ stats: WeeklyStatsSnapshot) -> String {
+        let done = "\(stats.dailyHabitsCompleted) of \(stats.dailyHabitsScheduled) habits done"
+        guard let best = stats.dailyDays.filter({ !$0.isFuture && $0.completed > 0 }).max(by: { $0.completionRate < $1.completionRate }) else { return done }
+        return done + " · best day " + best.date.formatted(.dateTime.weekday(.wide))
     }
 
     private func dailyBars(_ days: [DailyHabitStat]) -> some View {

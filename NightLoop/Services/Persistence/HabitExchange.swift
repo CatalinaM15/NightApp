@@ -98,9 +98,23 @@ enum HabitExchange {
         let planStart = self.date(plan.from) ?? calendar.startOfDay(for: date)
         var trial = routines.first { (5...7).contains($0.cardSlot ?? 0) && same($0.title, trialRoutineTitle) }
         var summary = HabitPlanImportSummary()
+        let activityLinks = try context.fetch(FetchDescriptor<DailyStepActivityLink>())
 
         for habit in plan.habits {
             let title = habit.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            // Exercise, Body Care and Hobby keep their own Daily step and card, trial or not: link it and leave its schedule alone.
+            if let activity = daily.steps.first(where: { same($0.title, title) && DailyStepActivityLink.category(for: $0, in: activityLinks) != nil }) {
+                if let link = links.first(where: { $0.habitID == habit.id }) {
+                    if link.stepID != activity.id { link.stepID = activity.id; summary.linked += 1 }
+                    link.trialStartDate = nil
+                    link.trialDays = nil
+                } else {
+                    let link = HabitPlanLink(stepID: activity.id, habitID: habit.id)
+                    context.insert(link); links.append(link)
+                    summary.linked += 1
+                }
+                continue
+            }
             var createdStepID: UUID?
             if habit.kind == .trial && trial == nil {
                 trial = try makeTrialRoutine(firstStep: title, on: date, in: context)
@@ -167,13 +181,19 @@ enum HabitExchange {
             throw HabitExchangeError.noPlanImported
         }
         let steps = Dictionary(try context.fetch(FetchDescriptor<NightRoutineStep>()).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let activityLinks = try context.fetch(FetchDescriptor<DailyStepActivityLink>())
+        let cardDays = try context.fetch(FetchDescriptor<SlotSelectionHistory>()).filter { $0.completedAt != nil }
         var habits: [String] = []
         var days = Set<HabitLogFile.Day>()
         for link in try context.fetch(FetchDescriptor<HabitPlanLink>()) {
             guard let step = steps[link.stepID], !habits.contains(link.habitID) else { continue }
             habits.append(link.habitID)
-            for completion in step.completions {
-                let key = CivilDay(date: completion.date, calendar: calendar).key
+            // A Daily activity step is checked through its card, not through step completions.
+            let category = step.routine?.cardSlot == 4 ? DailyStepActivityLink.category(for: step, in: activityLinks) : nil
+            let dates = category.map { category in cardDays.filter { $0.category == category.rawValue }.map(\.date) }
+                ?? step.completions.map(\.date)
+            for date in dates {
+                let key = CivilDay(date: date, calendar: calendar).key
                 if key >= from && key <= to { days.insert(.init(habitId: link.habitID, date: key)) }
             }
         }

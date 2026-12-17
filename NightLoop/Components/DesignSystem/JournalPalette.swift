@@ -10,8 +10,9 @@ enum JournalPalette {
     static let ink = adaptive(light: 0xFFF4DE, dark: 0xFAEED6)
     static let secondaryInk = adaptive(light: 0xE2C9B8, dark: 0xD5BCAE)
     static let paperInk = adaptive(light: 0x3F271E, dark: 0x342018)
-    static let paperSecondaryInk = adaptive(light: 0x715448, dark: 0x63483C)
+    static let paperSecondaryInk = adaptive(light: 0x63483C, dark: 0x63483C) // 5.2:1 on the paper card; 0x715448 was 4.3:1
     static let paperRule = adaptive(light: 0xB99B70, dark: 0xA8895F)
+    static let trackRule = adaptive(light: 0xA88A62, dark: 0xA88A62) // edge of an empty bar, 2:1 on the paper card
     static let ember = adaptive(light: 0xF3BC72, dark: 0xE5A45E)
     static let headerGold = adaptive(light: 0xF4C97A, dark: 0xF4C97A)
     static let rule = adaptive(light: 0xA5505C, dark: 0x792B38)

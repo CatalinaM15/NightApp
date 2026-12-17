@@ -5,30 +5,16 @@ struct DailyWeeklyPeriodView: View {
     let habits: [HabitWeekStat]
 
     var body: some View {
-        let completed = habits.reduce(0) { $0 + $1.completedDays }
-        let scheduled = habits.reduce(0) { $0 + $1.scheduledDays }
-        DisclosureGroup {
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(habits) { habit in
-                    Divider()
-                    WeeklyHabitProgressRow(habit: habit)
-                }
-            }
-            .padding(.top, 4)
-        } label: {
-            LabeledContent {
-                Text("\(completed) / \(scheduled)")
-                    .monospacedDigit()
-                    .foregroundStyle(JournalPalette.paperSecondaryInk)
-                    .accessibilityLabel("\(completed) of \(scheduled) habits completed")
-            } label: {
-                Label(period.title, systemImage: icon)
-                    .font(.subheadline.bold())
+        VStack(alignment: .leading, spacing: 8) {
+            Label(period.title, systemImage: icon)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(JournalPalette.paperSecondaryInk)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(habits) { habit in
+                WeeklyHabitProgressRow(habit: habit)
             }
         }
-        .padding(10)
-        .tint(JournalPalette.plannerAccent)
-        .background(JournalPalette.plannerSheet.opacity(0.65), in: .rect(cornerRadius: 10))
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var icon: String {

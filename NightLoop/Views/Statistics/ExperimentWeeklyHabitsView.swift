@@ -1,31 +1,25 @@
 import SwiftUI
 
+/// The trial habits of one experiment, set beside its calendar with no card: name and week dots only.
 struct ExperimentWeeklyHabitsView: View {
-    let routines: [Routine]
+    let routine: Routine
     let habits: [HabitWeekStat]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(routines) { routine in
-                let stepIDs = Set(routine.steps.map(\.id))
-                let routineHabits = habits.filter { stepIDs.contains($0.id) }
-                if !routineHabits.isEmpty {
+        let stepIDs = Set(routine.steps.map(\.id))
+        let routineHabits = habits.filter { stepIDs.contains($0.id) }
+        if !routineHabits.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(routineHabits) { habit in
+                    // Mirrors ExperimentCalendarView's top: name on its title line, dots on its weekday row.
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(routine.title)
-                            .font(.subheadline.bold())
-                            .foregroundStyle(JournalPalette.plannerAccent)
-                            .accessibilityAddTraits(.isHeader)
-
-                        ForEach(routineHabits) { habit in
-                            Divider()
-                            WeeklyHabitProgressRow(habit: habit)
-                        }
+                        Text(habit.name).font(.subheadline).lineLimit(1)
+                        HabitWeekDots(days: habit.days).frame(height: 16)
                     }
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(JournalPalette.plannerSheet.opacity(0.65), in: .rect(cornerRadius: 10))
+                    .accessibilityElement(children: .combine)
                 }
             }
+            .padding(.vertical, 8)
         }
     }
 }
