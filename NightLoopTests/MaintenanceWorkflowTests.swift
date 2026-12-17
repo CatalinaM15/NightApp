@@ -25,6 +25,105 @@ struct MaintenanceWorkflowTests {
                                   configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none))
     }
 
+    @Test func scheduledVisitsUseAppointmentWindowAndRequireConfirmation() throws {
+        let schema = Schema(versionedSchema: NightLoopSchemaV16.self)
+        let container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let context = container.mainContext
+        let doctor = try MaintenanceStore.create(title: "Dentist", kind: .doctorVisits, frequency: .semiannual, in: context)
+        let appointment = DoctorAppointment(itemID: doctor.id, start: day(30), end: day(30).addingTimeInterval(3600), eventID: "test", calendarID: "test")
+        context.insert(appointment)
+        try context.save()
+        #expect(doctor.records.isEmpty)
+        #expect(MaintenanceItem.comingUp(from: [doctor], on: day(24), appointments: [appointment], calendar: calendar).isEmpty)
+        #expect(MaintenanceItem.comingUp(from: [doctor], on: day(25), appointments: [appointment], calendar: calendar).map(\.id) == [doctor.id])
+        #expect(appointment.status(on: day(30).addingTimeInterval(60)) == "Visit awaiting confirmation")
+        try MaintenanceStore.recordVisit(doctor, on: day(20), confirming: appointment, now: day(30), calendar: calendar, in: context)
+        #expect(try context.fetch(FetchDescriptor<DoctorAppointment>()).count == 1)
+        try MaintenanceStore.recordVisit(doctor, on: day(30), confirming: appointment, now: day(30), calendar: calendar, in: context)
+        #expect(try context.fetch(FetchDescriptor<DoctorAppointment>()).isEmpty)
+        #expect(doctor.daysUntilDue(on: day(30), calendar: calendar) != nil)
+    }
+
+    @Test func versionFifteenMigratesToScheduledVisitsWithoutLosingHistory() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appending(path: "Migration.store")
+        let id: UUID
+        do {
+            let schema = Schema(versionedSchema: NightLoopSchemaV15.self)
+            let container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none))
+            let item = try MaintenanceStore.create(title: "Dentist", kind: .doctorVisits, frequency: .yearly,
+                lastDate: day(20), now: day(25), calendar: calendar, in: container.mainContext)
+            id = item.id
+        }
+        let schema = Schema(versionedSchema: NightLoopSchemaV16.self)
+        let container = try ModelContainer(for: schema, migrationPlan: NightLoopMigrationPlan.self,
+            configurations: ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none))
+        let context = container.mainContext
+        let item = try #require(try context.fetch(FetchDescriptor<MaintenanceItem>()).first)
+        #expect(item.id == id)
+        #expect(item.records.count == 1)
+        context.insert(DoctorAppointment(itemID: id, start: day(30), end: day(30).addingTimeInterval(3600), eventID: "test", calendarID: "test"))
+        try context.save()
+        #expect(try ModelContext(container).fetch(FetchDescriptor<DoctorAppointment>()).count == 1)
+    }
+
+    @Test func comingUpExcludesWeeklyUndatedAndLaterItemsAndSortsByDueDate() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let today = day(25)
+        let overdue = try MaintenanceStore.create(title: "Dentist", kind: .doctorVisits, frequency: .monthly,
+            lastDate: date(2026, 10, 20), now: today, calendar: calendar, in: context)
+        let dueToday = try MaintenanceStore.create(title: "Oven", kind: .chores, frequency: .monthly,
+            lastDate: date(2026, 10, 25), now: today, calendar: calendar, in: context)
+        let soon = try MaintenanceStore.create(title: "Haircut", kind: .personalMaintenance, frequency: .quarterly,
+            lastDate: date(2026, 8, 30), now: today, calendar: calendar, in: context)
+        let later = try MaintenanceStore.create(title: "Later", kind: .chores, frequency: .monthly,
+            lastDate: day(1), now: today, calendar: calendar, in: context)
+        let weekly = try MaintenanceStore.create(title: "Weekly", kind: .chores, frequency: .weekly, weekday: 0,
+            lastDate: day(1), now: today, calendar: calendar, in: context)
+        let undated = try MaintenanceStore.create(title: "No history", kind: .chores, frequency: .yearly, in: context)
+        #expect(MaintenanceItem.comingUp(from: [soon, undated, weekly, later, dueToday, overdue], on: today, calendar: calendar).map(\.id)
+            == [overdue.id, dueToday.id, soon.id])
+        #expect(MaintenanceItem.comingUp(from: [weekly, undated, later], on: today, calendar: calendar).isEmpty)
+    }
+
+    @Test(arguments: MaintenanceKind.allCases)
+    func dueIndicatorsRequireHistoryAndFollowLatestRecord(kind: MaintenanceKind) throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let item = try MaintenanceStore.create(title: "Care", kind: kind, frequency: .monthly, in: context)
+        #expect(item.daysUntilDue(on: day(25), calendar: calendar) == nil)
+        try MaintenanceStore.record(item, on: date(2026, 10, 25), now: day(25), calendar: calendar, in: context)
+        #expect(item.daysUntilDue(on: day(19), calendar: calendar) == 6)
+        #expect(item.daysUntilDue(on: day(20), calendar: calendar) == 5)
+        #expect(item.daysUntilDue(on: day(25), calendar: calendar) == 0)
+        #expect(item.daysUntilDue(on: day(26), calendar: calendar) == -1)
+        try MaintenanceStore.record(item, on: day(25), now: day(25), calendar: calendar, in: context)
+        try MaintenanceStore.record(item, on: day(1), now: day(25), calendar: calendar, in: context)
+        #expect(item.daysUntilDue(on: day(25), calendar: calendar) == 30)
+    }
+
+    @Test(arguments: MaintenanceFrequency.allCases)
+    func dueDatesUseCalendarIntervals(frequency: MaintenanceFrequency) throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let item = try MaintenanceStore.create(title: "Care", kind: .chores, frequency: frequency,
+            weekday: frequency == .weekly ? 0 : nil, lastDate: date(2026, 1, 31),
+            now: day(25), calendar: calendar, in: context)
+        let due: Date
+        switch frequency {
+        case .weekly: due = date(2026, 2, 7)
+        case .monthly: due = date(2026, 2, 28)
+        case .quarterly: due = date(2026, 4, 30)
+        case .semiannual: due = date(2026, 7, 31)
+        case .yearly: due = date(2027, 1, 31)
+        }
+        #expect(item.daysUntilDue(on: due, calendar: calendar) == 0)
+        #expect(item.daysUntilDue(on: due.addingTimeInterval(86_400), calendar: calendar) == -1)
+    }
+
     @Test func personalMaintenanceSupportsOnlyMonthlyAndLongerFrequencies() throws {
         let container = try makeContainer()
         let context = container.mainContext

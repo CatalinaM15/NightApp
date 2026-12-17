@@ -23,6 +23,7 @@ final class TomorrowEventsViewModel: ObservableObject {
     }
 
     func refresh(for date: Date, selection: CalendarSelection = CalendarSelection(), entireWeek: Bool = false) async {
+        source.refreshAccess()
         permissionState = source.permissionState
         guard permissionState == .fullAccess else {
             events = []

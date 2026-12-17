@@ -41,3 +41,12 @@ temp/
 # Operating system files
 .DS_Store
 Thumbs.db
+
+# Local deployment backups contain private app data
+output/backups/
+
+# Xcode per-user state
+xcuserdata/
+
+# graphify knowledge graph (local)
+graphify-out/

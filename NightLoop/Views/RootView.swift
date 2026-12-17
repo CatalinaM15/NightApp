@@ -3,6 +3,9 @@ import SwiftData
 import SwiftUI
 
 struct RootView: View {
+    @Environment(\.modelContext) private var widgetContext
+    @State private var widgetActionError: String?
+    @EnvironmentObject private var notificationDelegate: PlanningNotificationDelegate
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openSettings) private var openSettings
     @AppStorage("floatsAboveOtherWindows") private var floatsAboveOtherWindows = true
@@ -22,6 +25,7 @@ struct RootView: View {
     @State private var maintenancePage: MaintenanceKind?
     @SceneStorage("showsDayTimeline") private var showsDayTimeline = false
     @State private var timelineDate: Date?
+    @State private var timelineTaskToAdd: Date?
 
     private var planningDate: Date {
         planningTomorrow
@@ -43,12 +47,15 @@ struct RootView: View {
                 } else if showsWeeklyStats {
                     WeeklyStatsReviewView(date: dayCoordinator.visibleDate) {
                         showsWeeklyStats = false
+                    } openMaintenance: { kind in
+                        showsWeeklyStats = false
+                        maintenancePage = kind
                     }
                     .transition(reviewTransition)
                 } else if showsDayTimeline {
                     DayTimelineView(date: dayCoordinator.visibleDate,
                         refreshRevision: dayCoordinator.calendarRefreshRevision + calendarConnectionRevision,
-                        undoCoordinator: undoCoordinator, selectedDate: $timelineDate)
+                        undoCoordinator: undoCoordinator, selectedDate: $timelineDate, taskToAdd: $timelineTaskToAdd)
                     .transition(reviewTransition)
                 } else {
                     journal
@@ -75,6 +82,44 @@ struct RootView: View {
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: undoCoordinator.message)
         .tint(JournalPalette.raised)
+        .background { PlanningNotificationSyncView() }
+        .background { RightNowWidgetSyncView() }
+        .onOpenURL { url in
+            if url.scheme == "homebase", let host = url.host, host == "cards" || MaintenanceKind(rawValue: host) != nil {
+                showsWeeklyStats = false
+                showsExperimentHistory = false
+                showsDayTimeline = false
+                planningTomorrow = false
+                maintenancePage = MaintenanceKind(rawValue: host)
+                do { try WidgetCompletionHandler.apply(url, in: widgetContext) }
+                catch { widgetActionError = error.localizedDescription }
+                return
+            }
+            guard let date = HomeBaseWidgetLink.timelineDate(from: url) else { return }
+            maintenancePage = nil
+            showsWeeklyStats = false
+            showsExperimentHistory = false
+            let addTask = HomeBaseWidgetLink.shouldAddTask(from: url)
+            let targetDate = addTask ? max(date, .now) : date
+            timelineDate = targetDate
+            timelineTaskToAdd = addTask ? targetDate : nil
+            showsDayTimeline = true
+        }
+        .task(id: notificationDelegate.navigationRevision) {
+            guard let destination = notificationDelegate.destination else { return }
+            showsWeeklyStats = false
+            showsExperimentHistory = false
+            if destination == "timeline" {
+                maintenancePage = nil
+                timelineDate = notificationDelegate.timelineDate
+                showsDayTimeline = true
+            } else if let kind = MaintenanceKind(rawValue: destination) {
+                maintenancePage = kind
+            }
+        }
+        .alert("Could Not Update Completion", isPresented: Binding(get: { widgetActionError != nil }, set: { if !$0 { widgetActionError = nil } })) {
+            Button("OK", role: .cancel) { }
+        } message: { Text(widgetActionError ?? "Please try again.") }
         .sheet(isPresented: $showsExperimentHistory) {
             ExperimentHistoryView()
         }
@@ -171,20 +216,27 @@ struct RootView: View {
     }
 
     private var calendarCard: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            TomorrowEventsSection(
-                date: planningDate,
-                refreshRevision: dayCoordinator.calendarRefreshRevision + calendarConnectionRevision,
-                titleAction: { planningTomorrow.toggle() },
-                didConnect: { calendarConnectionRevision += 1 }
-            )
-            Divider()
-            TomorrowEventsSection(
-                date: dayCoordinator.visibleDate,
-                refreshRevision: dayCoordinator.calendarRefreshRevision + calendarConnectionRevision,
-                entireWeek: true
-            )
+        GeometryReader { geometry in
+            let availableWidth = max(geometry.size.width - 25, 0)
+            HStack(alignment: .top, spacing: 12) {
+                TomorrowEventsSection(
+                    date: planningDate,
+                    refreshRevision: dayCoordinator.calendarRefreshRevision + calendarConnectionRevision,
+                    titleAction: { planningTomorrow.toggle() },
+                    didConnect: { calendarConnectionRevision += 1 }
+                )
+                .frame(width: availableWidth * 0.6)
+                Divider()
+                TomorrowEventsSection(
+                    date: dayCoordinator.visibleDate,
+                    refreshRevision: dayCoordinator.calendarRefreshRevision + calendarConnectionRevision,
+                    entireWeek: true
+                )
+                .font(.caption)
+                .frame(width: availableWidth * 0.4)
+            }
         }
+        .frame(height: 220)
         .padding(16)
         .foregroundStyle(JournalPalette.paperInk)
         .journalCard()
@@ -213,12 +265,16 @@ struct RootView: View {
                     .font(JournalTypography.eyebrow)
                     .tracking(1.4)
                     .foregroundStyle(JournalPalette.headerGold)
-                HStack(spacing: 8) {
-                    Text("HomeBase")
-                        .font(.system(.title2, design: .rounded, weight: .semibold))
-                        .foregroundStyle(JournalPalette.timePickerCream)
-                        .fixedSize()
-                    pageButtons
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        homeTitle
+                        pageButtons
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .leading, spacing: 8) {
+                        homeTitle
+                        pageButtons
+                    }
                 }
                 Text((showsDayTimeline ? timelineDate ?? dayCoordinator.visibleDate : dayCoordinator.visibleDate)
                     .formatted(.dateTime.weekday(.wide).day().month(.wide).year()))
@@ -228,6 +284,12 @@ struct RootView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
+    }
+
+    private var homeTitle: some View {
+        Text("HomeBase")
+            .font(.system(.title2, design: .rounded, weight: .semibold))
+            .foregroundStyle(JournalPalette.timePickerCream)
     }
 
     private var pageButtons: some View {

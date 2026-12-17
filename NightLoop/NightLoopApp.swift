@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct NightLoopApp: App {
+    @NSApplicationDelegateAdaptor(PlanningNotificationDelegate.self) private var notificationDelegate
     private let modelContainer: ModelContainer
 
     init() {
@@ -16,6 +17,7 @@ struct NightLoopApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .environmentObject(notificationDelegate)
                 .fontDesign(.rounded)
         }
         .defaultSize(width: 420, height: 760)

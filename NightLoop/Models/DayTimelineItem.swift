@@ -9,6 +9,8 @@ struct DayTimelineItem: Identifiable, Equatable {
     let subtitle: String
     var scheduledTaskID: UUID? = nil
 
+    var calendarID: String? = nil
+
     var occurrenceID: String? = nil
 
     static func occurrences(_ occurrences: [ScheduledTaskOccurrence]) -> [Self] {
@@ -29,8 +31,8 @@ struct DayTimelineItem: Identifiable, Equatable {
 
     static func appointments(_ events: [NightLoopCalendarEvent]) -> [Self] {
         events.filter { !$0.isAllDay }.map {
-            Self(id: $0.id, title: $0.title, iconName: "calendar", startDate: $0.startDate,
-                 endDate: $0.endDate, subtitle: $0.calendarTitle)
+            Self(id: $0.id, title: $0.title, iconName: $0.taskIcon ?? "calendar", startDate: $0.startDate,
+                 endDate: $0.endDate, subtitle: $0.calendarTitle, calendarID: $0.calendarID)
         }
     }
 }

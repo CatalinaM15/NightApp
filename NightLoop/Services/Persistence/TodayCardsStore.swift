@@ -303,7 +303,12 @@ enum TodayCardsStore {
             sourceSlot: slot
         )
         context.insert(record)
-        context.delete(routine)
+        let periods = try context.fetch(FetchDescriptor<ExperimentPeriod>())
+        let period = periods.first { $0.routineID == routine.id } ?? ExperimentPeriod(routineID: routine.id, startDate: fallbackStart, durationDays: max(30, (calendar.dateComponents([.day], from: fallbackStart, to: date).day ?? 0) + 1))
+        if period.modelContext == nil { context.insert(period) }
+        period.archiveRecordID = record.id
+        routine.cardSlot = nil
+        routine.isActive = false
         try context.save()
         return record
     }

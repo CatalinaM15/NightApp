@@ -179,8 +179,41 @@ struct TodayCardsTests {
 
         let record = try TodayCardsStore.archiveExperiment(routine, on: secondDay, calendar: calendar, in: context)
         #expect(record.totalActiveDays == 2)
+        #expect(routine.isActive == false)
+        #expect(routine.steps.flatMap(\.completions).count == 3)
+        let period = try #require(try context.fetch(FetchDescriptor<ExperimentPeriod>()).first)
+        #expect(period.archiveRecordID == record.id)
+        #expect(period.routineID == routine.id)
         #expect(TodayCardsStore.routine(forSlot: 5, in: try context.fetch(FetchDescriptor<Routine>())) == nil)
         #expect(try context.fetch(FetchDescriptor<ExperimentArchiveRecord>()).count == 1)
+    }
+
+    @Test func experimentPeriodUsesInclusiveCalendarDaysAndCanBeExtended() throws {
+        let container = try ModelContainerFactory.makeContainer(inMemory: true)
+        let context = container.mainContext
+        let start = Calendar.autoupdatingCurrent.startOfDay(for: .now)
+        let period = ExperimentPeriod(routineID: UUID(), startDate: start, durationDays: 7)
+        context.insert(period)
+        try context.save()
+        #expect(Calendar.autoupdatingCurrent.dateComponents([.day], from: period.startDate, to: period.endDate).day == 6)
+        period.durationDays = 14
+        try context.save()
+        #expect(Calendar.autoupdatingCurrent.dateComponents([.day], from: period.startDate, to: period.endDate).day == 13)
+    }
+
+    @Test func backfilledExperimentKeepsItsOriginalDayAndCanBeEdited() throws {
+        let (container, monday) = try configuredContainer()
+        let context = container.mainContext
+        try TodayCardsStore.createExperiment(number: 1, title: "Read", iconName: "book", steps: [RoutineStepDraft(title: "Ten pages")], on: monday, in: context)
+        let routine = try #require(TodayCardsStore.routine(forSlot: 5, in: try context.fetch(FetchDescriptor<Routine>())))
+        let step = try #require(routine.steps.first)
+        _ = try RoutineGroupCompletionStore.complete(step, in: routine, at: monday, in: context)
+        #expect(RoutineGroupCompletionStore.isComplete(step, on: monday))
+        #expect(routine.completions.first?.dayKey == CivilDay(date: monday).key)
+        #expect(!RoutineGroupCompletionStore.isComplete(step, on: Calendar.current.date(byAdding: .day, value: 1, to: monday)!))
+        try RoutineGroupCompletionStore.uncomplete(step, in: routine, at: monday, in: context)
+        #expect(!RoutineGroupCompletionStore.isComplete(step, on: monday))
+        #expect(routine.completions.isEmpty)
     }
 
     private func configuredContainer() throws -> (ModelContainer, Date) {

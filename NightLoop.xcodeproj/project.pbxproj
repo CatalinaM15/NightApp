@@ -6,6 +6,11 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		C30000000000000000000001 /* HomeBaseWidgets.appex in Embed Widgets */ = {isa = PBXBuildFile; fileRef = C10000000000000000000001 /* HomeBaseWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C30000000000000000000002 /* NightLoop/Components/DesignSystem/JournalPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000002 /* NightLoop/Components/DesignSystem/JournalPalette.swift */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		A60000000000000000000002 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -14,11 +19,34 @@
 			remoteGlobalIDString = A50000000000000000000001;
 			remoteInfo = NightLoop;
 		};
+		C60000000000000000000002 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A00000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C50000000000000000000001;
+			remoteInfo = HomeBaseWidgets;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		C40000000000000000000001 /* Embed Widgets */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				C30000000000000000000001 /* HomeBaseWidgets.appex in Embed Widgets */,
+			);
+			name = "Embed Widgets";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		A10000000000000000000001 /* HomeBase.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HomeBase.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000002 /* NightLoopTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = NightLoopTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		C10000000000000000000001 /* HomeBaseWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; path = HomeBaseWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		C10000000000000000000002 /* NightLoop/Components/DesignSystem/JournalPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightLoop/Components/DesignSystem/JournalPalette.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -30,6 +58,16 @@
 		A20000000000000000000002 /* NightLoopTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = NightLoopTests;
+			sourceTree = "<group>";
+		};
+		C20000000000000000000001 /* HomeBaseWidgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = HomeBaseWidgets;
+			sourceTree = "<group>";
+		};
+		C20000000000000000000002 /* WidgetShared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = WidgetShared;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -49,6 +87,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C40000000000000000000003 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -57,6 +102,9 @@
 			children = (
 				A20000000000000000000001 /* NightLoop */,
 				A20000000000000000000002 /* NightLoopTests */,
+				C20000000000000000000001 /* HomeBaseWidgets */,
+				C20000000000000000000002 /* WidgetShared */,
+				C10000000000000000000002 /* NightLoop/Components/DesignSystem/JournalPalette.swift */,
 				A40000000000000000000002 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -66,6 +114,7 @@
 			children = (
 				A10000000000000000000001 /* HomeBase.app */,
 				A10000000000000000000002 /* NightLoopTests.xctest */,
+				C10000000000000000000001 /* HomeBaseWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -80,13 +129,16 @@
 				A70000000000000000000001 /* Sources */,
 				A30000000000000000000001 /* Frameworks */,
 				A80000000000000000000001 /* Resources */,
+				C40000000000000000000001 /* Embed Widgets */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				C60000000000000000000001 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				A20000000000000000000001 /* NightLoop */,
+				C20000000000000000000002 /* WidgetShared */,
 			);
 			name = NightLoop;
 			packageProductDependencies = (
@@ -117,6 +169,27 @@
 			productName = NightLoopTests;
 			productReference = A10000000000000000000002 /* NightLoopTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		C50000000000000000000001 /* HomeBaseWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C90000000000000000000001 /* Build configuration list for PBXNativeTarget "HomeBaseWidgets" */;
+			buildPhases = (
+				C40000000000000000000002 /* Sources */,
+				C40000000000000000000003 /* Frameworks */,
+				C40000000000000000000004 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				C20000000000000000000001 /* HomeBaseWidgets */,
+				C20000000000000000000002 /* WidgetShared */,
+			);
+			name = HomeBaseWidgets;
+			productName = HomeBaseWidgets;
+			productReference = C10000000000000000000001 /* HomeBaseWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -153,6 +226,7 @@
 			targets = (
 				A50000000000000000000001 /* NightLoop */,
 				A50000000000000000000002 /* NightLoopTests */,
+				C50000000000000000000001 /* HomeBaseWidgets */,
 			);
 		};
 /* End PBXProject section */
@@ -166,6 +240,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		A80000000000000000000002 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C40000000000000000000004 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -189,6 +270,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C40000000000000000000002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C30000000000000000000002 /* NightLoop/Components/DesignSystem/JournalPalette.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -196,6 +285,11 @@
 			isa = PBXTargetDependency;
 			target = A50000000000000000000001 /* NightLoop */;
 			targetProxy = A60000000000000000000002 /* PBXContainerItemProxy */;
+		};
+		C60000000000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C50000000000000000000001 /* HomeBaseWidgets */;
+			targetProxy = C60000000000000000000002 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -228,7 +322,8 @@
 				CODE_SIGN_ENTITLEMENTS = Config/NightLoop.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 6;
+				DEVELOPMENT_TEAM = C7U6SVS4HY;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_TESTABILITY = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -254,7 +349,8 @@
 				CODE_SIGN_ENTITLEMENTS = Config/NightLoop.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 6;
+				DEVELOPMENT_TEAM = C7U6SVS4HY;
 				ENABLE_APP_SANDBOX = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Config/Info.plist;
@@ -300,6 +396,54 @@
 			};
 			name = Release;
 		};
+		C90000000000000000000002 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/HomeBaseWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 6;
+				DEVELOPMENT_TEAM = C7U6SVS4HY;
+				ENABLE_APP_SANDBOX = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/HomeBaseWidgets-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.nightloop.NightLoop.widgets;
+				PRODUCT_NAME = HomeBaseWidgets;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		C90000000000000000000003 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/HomeBaseWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 6;
+				DEVELOPMENT_TEAM = C7U6SVS4HY;
+				ENABLE_APP_SANDBOX = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/HomeBaseWidgets-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.nightloop.NightLoop.widgets;
+				PRODUCT_NAME = HomeBaseWidgets;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -326,6 +470,15 @@
 			buildConfigurations = (
 				B00000000000000000000005 /* Debug */,
 				B00000000000000000000006 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C90000000000000000000001 /* Build configuration list for PBXNativeTarget "HomeBaseWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C90000000000000000000002 /* Debug */,
+				C90000000000000000000003 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

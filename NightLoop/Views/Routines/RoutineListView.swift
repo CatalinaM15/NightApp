@@ -20,7 +20,7 @@ struct RoutineListView: View {
     }
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 116), spacing: 10)], spacing: 10) {
+        HStack(spacing: 6) {
             ForEach(RotatingCardCategory.allCases) { category in
                 RotatingCardTile(
                     category: category,
@@ -60,14 +60,7 @@ struct RoutineListView: View {
     }
     private func complete(_ selection: SlotSelectionHistory) {
         perform {
-            let previousCompletion = selection.completedAt
             try TodayCardsStore.toggleCompletion(selection, in: modelContext)
-            undoCoordinator.offer(message: selection.completedAt == nil ? "Unchecked \(selection.optionName)" : "Completed \(selection.optionName)") {
-                perform {
-                    selection.completedAt = previousCompletion
-                    try modelContext.save()
-                }
-            }
         }
     }
     private func report(_ message: String) { errorMessage = message }
@@ -84,16 +77,25 @@ private struct RotatingCardTile: View {
     var body: some View {
         Button(action: activate) {
             CardTileSurface(
-                title: selection?.optionName ?? "Choose \(category.title)",
+                title: selection?.optionName ?? "Set up",
                 iconName: category.iconName,
                 progress: selection?.completedAt == nil ? 0 : 1,
                 isEmpty: selection == nil
             )
         }
         .buttonStyle(.plain)
+        .highPriorityGesture(
+            LongPressGesture(minimumDuration: 0.5).exclusively(before: TapGesture())
+                .onEnded { gesture in
+                    switch gesture {
+                    case .first: choose()
+                    case .second: activate()
+                    }
+                }
+        )
         .contextMenu { Button("Change activity", action: choose) }
         .accessibilityAction(named: "Change activity", choose)
-        .help(selection == nil ? "Choose \(category.title)" : "Click to complete; right-click to change")
+        .help(selection == nil ? "Choose \(category.title)" : "Click to complete; press and hold to change activity")
         .accessibilityLabel("\(category.title), \(selection?.optionName ?? "not selected")")
     }
 
@@ -104,6 +106,7 @@ private struct RotatingCardTile: View {
 }
 
 private struct GroupedCardTile: View {
+    @Query private var experimentPeriods: [ExperimentPeriod]
     @Environment(\.modelContext) private var modelContext
     let slot: Int
     let fallbackTitle: String
@@ -122,7 +125,7 @@ private struct GroupedCardTile: View {
     var body: some View {
         Button {
             guard let routine else { showsEditor = true; return }
-            if progress >= 1 {
+            if slot == 4 && progress >= 1 {
                 do { try RoutineGroupCompletionStore.uncompleteGroup(routine, at: date, in: modelContext) }
                 catch { reportError(error.localizedDescription) }
             } else {
@@ -153,6 +156,19 @@ private struct GroupedCardTile: View {
         } message: { Text("A summary will be saved in history and this slot will become empty.") }
     }
 
+    private func savePeriod(start: Date, days: Int) throws {
+        let routines = try modelContext.fetch(FetchDescriptor<Routine>())
+        guard let routine = TodayCardsStore.routine(forSlot: slot, in: routines) else { return }
+        if let period = experimentPeriods.first(where: { $0.routineID == routine.id }) {
+            period.startDate = Calendar.autoupdatingCurrent.startOfDay(for: start)
+            period.durationDays = days
+        } else {
+            modelContext.insert(ExperimentPeriod(routineID: routine.id, startDate: start, durationDays: days))
+        }
+        routine.activePeriodStartedDayKey = CivilDay(date: start).key
+        try modelContext.save()
+    }
+
     @ViewBuilder private var editor: some View {
         if let routine {
             RoutineEditorView(
@@ -160,14 +176,18 @@ private struct GroupedCardTile: View {
                 initialTitle: routine.title, initialIcon: routine.iconName,
                 initialScheduledWeekdaysMask: RoutineSchedule.allDaysMask, initialIsGrouped: true,
                 initialSteps: routine.steps.sorted { $0.order < $1.order }.map { RoutineStepDraft(id: $0.id, title: $0.title) },
-                allowsTypeSelection: false, allowsTitleEditing: slot != 4, showsSchedule: false
+                allowsTypeSelection: false, allowsTitleEditing: slot != 4, showsSchedule: false,
+                experimentStart: experimentPeriods.first(where: { $0.routineID == routine.id })?.startDate ?? ExperimentPeriod.start(for: routine),
+                experimentDuration: experimentPeriods.first(where: { $0.routineID == routine.id })?.durationDays ?? 30,
+                saveExperimentPeriod: slot > 4 ? savePeriod : nil
             ) { title, icon, _, _, steps in
                 try RoutineStore.update(routine, title: slot == 4 ? "Daily" : title, iconName: icon, scheduledWeekdaysMask: RoutineSchedule.allDaysMask, steps: steps, in: modelContext)
             }
         } else {
             RoutineEditorView(
                 title: "New \(fallbackTitle)", initialIsGrouped: true,
-                initialSteps: [RoutineStepDraft()], allowsTypeSelection: false, showsSchedule: false
+                initialSteps: [RoutineStepDraft()], allowsTypeSelection: false, showsSchedule: false,
+                experimentStart: date, saveExperimentPeriod: savePeriod
             ) { title, icon, _, _, steps in
                 try TodayCardsStore.createExperiment(number: slot - 4, title: title, iconName: icon, steps: steps, on: date, in: modelContext)
             }
@@ -176,36 +196,27 @@ private struct GroupedCardTile: View {
 }
 
 private struct CardTileSurface: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let title: String
     let iconName: String
     let progress: Double
     var isEmpty = false
-    @State private var isHovered = false
     private var normalizedProgress: Double { min(max(progress, 0), 1) }
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(JournalPalette.timePickerCream.opacity(isEmpty ? 0.2 : (isHovered ? 0.8 : 0.55)))
-            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(JournalPalette.raised.opacity(normalizedProgress))
+            RoundedRectangle(cornerRadius: 9, style: .continuous).fill(JournalPalette.timePickerCream.opacity(0.55))
+            RoundedRectangle(cornerRadius: 9, style: .continuous).fill(JournalPalette.raised.opacity(normalizedProgress))
             if isEmpty {
-                RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(JournalPalette.paperRule.opacity(0.6), style: StrokeStyle(lineWidth: 0.7, dash: [3]))
+                RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(JournalPalette.paperRule.opacity(0.5), style: StrokeStyle(lineWidth: 0.7, dash: [3]))
             }
             VStack(spacing: 6) {
-                Image(systemName: normalizedProgress == 1 ? "checkmark.circle.fill" : iconName)
-                    .font(.body.weight(.medium))
-                Text(title)
-                    .font(.system(.callout, design: .rounded, weight: .semibold))
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+                Image(systemName: iconName).font(.body.weight(.medium))
+                Text(title).font(.system(size: 9, weight: .semibold, design: .rounded)).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.7)
             }
-            .padding(8)
+            .padding(.horizontal, 3)
             .foregroundStyle(normalizedProgress >= 0.55 ? JournalPalette.ink : JournalPalette.paperInk)
         }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: normalizedProgress)
-        .frame(maxWidth: .infinity, minHeight: 84)
-        .onHover { isHovered = $0 }
+        .frame(maxWidth: .infinity, minHeight: 76)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityValue("\(Int((normalizedProgress * 100).rounded())) percent complete")
@@ -381,7 +392,7 @@ private struct CardOptionEditor: View {
     }
 }
 
-private struct GroupedRoutineChecklist: View {
+struct GroupedRoutineChecklist: View {
     @Environment(\.modelContext) private var modelContext
     let routine: Routine
     let date: Date

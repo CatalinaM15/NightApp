@@ -3,6 +3,8 @@ import UniformTypeIdentifiers
 
 struct TimelineTaskDropDelegate: DropDelegate {
     let source: ScheduledTaskOccurrence?
+    var allDaySource: AllDayTask? = nil
+    var calendarSource: NightLoopCalendarEvent? = nil
     let token: UUID
     let segment: DayTimelineSegment
     let height: Double
@@ -11,7 +13,7 @@ struct TimelineTaskDropDelegate: DropDelegate {
     let accept: (String, Date) -> Void
 
     func validateDrop(info: DropInfo) -> Bool {
-        source != nil && info.hasItemsConforming(to: [UTType.text])
+        (source != nil || allDaySource != nil || calendarSource != nil) && info.hasItemsConforming(to: [UTType.text])
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
@@ -37,8 +39,8 @@ struct TimelineTaskDropDelegate: DropDelegate {
     }
 
     private func proposed(at y: Double) -> ScheduledTaskDropProposal? {
-        guard let source, height > 0,
+        guard let id = allDaySource?.id.uuidString ?? calendarSource?.id ?? source?.id, height > 0,
               let start = try? ScheduledTaskRescheduling.proposedStart(in: segment, fraction: y / height, on: date) else { return nil }
-        return ScheduledTaskDropProposal(occurrenceID: source.id, targetID: segment.id, startDate: start)
+        return ScheduledTaskDropProposal(occurrenceID: id, targetID: segment.id, startDate: start)
     }
 }

@@ -111,15 +111,36 @@ enum ScheduledTaskRecurrenceStore {
     }
 
     static func setCompleted(_ completed: Bool, for occurrence: ScheduledTaskOccurrence, at date: Date = .now, in context: ModelContext) throws {
-        if !occurrence.isRecurring {
-            try ScheduledTaskStore.setCompleted(completed, for: occurrence.task, at: date, in: context)
-            return
-        }
         try context.transaction {
-            let record = try record(for: occurrence, in: context)
-            if (record.completedAt != nil) != completed { record.completedAt = completed ? date : nil }
+            try stageCompletion(completed, for: occurrence, at: date, in: context)
             try context.save()
         }
+    }
+
+    // Stage bulk actions without intermediate saves; the caller commits one transaction.
+    static func stageCompletion(_ completed: Bool, for occurrence: ScheduledTaskOccurrence, at date: Date = .now, in context: ModelContext) throws {
+        if !occurrence.isRecurring {
+            if occurrence.task.isCompleted != completed { occurrence.task.completedAt = completed ? date : nil }
+        } else {
+            let record = try record(for: occurrence, in: context)
+            if (record.completedAt != nil) != completed { record.completedAt = completed ? date : nil }
+        }
+    }
+
+    static func stageReschedule(_ occurrence: ScheduledTaskOccurrence, to start: Date, in context: ModelContext) throws {
+        var draft = occurrence.draft
+        draft.startDate = start
+        draft = try draft.validated()
+        if !occurrence.isRecurring { occurrence.task.startDate = start }
+        else { try stageOccurrenceDraft(occurrence, draft: draft, in: context) }
+    }
+
+    private static func stageOccurrenceDraft(_ occurrence: ScheduledTaskOccurrence, draft: ScheduledTaskDraft, in context: ModelContext) throws {
+        let record = try record(for: occurrence, in: context)
+        record.overrideStart = draft.startDate
+        record.overrideTitle = draft.title
+        record.overrideIcon = draft.iconName
+        record.overrideDuration = draft.durationMinutes
     }
 
     static func update(_ occurrence: ScheduledTaskOccurrence, draft: ScheduledTaskDraft, scope: ScheduledTaskEditScope,
@@ -132,11 +153,7 @@ enum ScheduledTaskRecurrenceStore {
         try context.transaction {
             switch scope {
             case .occurrence:
-                let record = try record(for: occurrence, in: context)
-                record.overrideStart = draft.startDate
-                record.overrideTitle = draft.title
-                record.overrideIcon = draft.iconName
-                record.overrideDuration = draft.durationMinutes
+                try stageOccurrenceDraft(occurrence, draft: draft, in: context)
             case .future:
                 guard calendar.startOfDay(for: draft.startDate) >= occurrence.originDate else { throw ScheduledTaskError.invalidDate }
                 try truncate(occurrence, keepClosedVersion: false, in: context)
@@ -150,11 +167,16 @@ enum ScheduledTaskRecurrenceStore {
         if !occurrence.isRecurring { try ScheduledTaskStore.delete(occurrence.task, in: context); return }
         try context.transaction {
             switch scope {
-            case .occurrence: try record(for: occurrence, in: context).isSkipped = true
+            case .occurrence: try stageOccurrenceDeletion(occurrence, in: context)
             case .future: try truncate(occurrence, in: context)
             }
             try context.save()
         }
+    }
+
+    static func stageOccurrenceDeletion(_ occurrence: ScheduledTaskOccurrence, in context: ModelContext) throws {
+        if occurrence.isRecurring { try record(for: occurrence, in: context).isSkipped = true }
+        else { context.delete(occurrence.task) }
     }
 
     private static func truncate(_ occurrence: ScheduledTaskOccurrence, keepClosedVersion: Bool = true, in context: ModelContext) throws {

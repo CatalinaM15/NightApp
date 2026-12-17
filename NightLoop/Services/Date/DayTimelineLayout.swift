@@ -1,6 +1,19 @@
 import Foundation
 
 enum DayTimelineLayout {
+    static func emptyHourSegments(on date: Date, calendar: Calendar = .autoupdatingCurrent) -> [DayTimelineSegment] {
+        guard let day = calendar.dateInterval(of: .day, for: date) else { return [] }
+        var result: [DayTimelineSegment] = []
+        var start = day.start
+        while start < day.end {
+            guard let next = calendar.date(byAdding: .hour, value: 1, to: start), next > start else { break }
+            let end = min(next, day.end)
+            result.append(DayTimelineSegment(id: "empty-hour-\(start.timeIntervalSinceReferenceDate)", item: nil,
+                startDate: start, endDate: end, overlapsPrevious: false))
+            start = end
+        }
+        return result
+    }
     static func groups(in segments: [DayTimelineSegment]) -> [DayTimelineGroup] {
         var result: [DayTimelineGroup] = []
         for segment in segments {
@@ -11,6 +24,13 @@ enum DayTimelineLayout {
             }
         }
         return result
+    }
+
+    static func sharedEndBoundaryIDs(in groups: [DayTimelineGroup]) -> Set<String> {
+        Set(zip(groups, groups.dropFirst()).compactMap { previous, next in
+            previous.range.item != nil && next.range.item != nil && previous.range.endDate == next.range.startDate
+                ? previous.id : nil
+        })
     }
 
     static func weekDays(containing date: Date, calendar: Calendar = .autoupdatingCurrent) -> [Date] {

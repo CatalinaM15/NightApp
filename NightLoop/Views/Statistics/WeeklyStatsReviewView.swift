@@ -8,8 +8,14 @@ struct WeeklyStatsReviewView: View {
     @Query private var schedules: [DailyStepSchedule]
     @Query private var activityLinks: [DailyStepActivityLink]
 
+    @State private var experimentGridWidth: CGFloat = 0
+
     let date: Date
     let close: () -> Void
+    let openMaintenance: (MaintenanceKind) -> Void
+    @AppStorage("statisticsComingUpExpanded") private var comingUpExpanded = false
+    @Query private var appointments: [DoctorAppointment]
+    @Query private var maintenanceItems: [MaintenanceItem]
 
     private var stats: WeeklyStatsSnapshot {
         WeeklyStatsCalculator.calculate(on: date, options: options, history: history, routines: routines, schedules: schedules, activityLinks: activityLinks)
@@ -65,19 +71,32 @@ struct WeeklyStatsReviewView: View {
                     }
                 }
                 statCard("Experiments", icon: "flask") {
-                    if stats.experiments.isEmpty {
+                    if routines.filter({ ($0.cardSlot ?? 0) > 4 }).isEmpty {
                         Text("No active experiments.").foregroundStyle(.secondary)
                     } else {
-                        ForEach(stats.experiments) { experiment in
-                            statLine(experiment.name, value: "\(experiment.completedDays)/7 · \(experiment.streakDays)-day streak")
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .topLeading), count: experimentGridWidth >= 324 ? 2 : 1), alignment: .leading, spacing: 16) {
+                            ForEach(routines.filter { ($0.cardSlot ?? 0) > 4 }) { routine in
+                                ExperimentCalendarView(routine: routine)
+                            }
                         }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { experimentGridWidth = $0 }
                     }
                 }
+                comingUp
             }
             .padding(20)
         }
         .foregroundStyle(JournalPalette.ink)
         .background { LeatherJournalBackground() }
+    }
+
+    @ViewBuilder
+    private var comingUp: some View {
+        let items = MaintenanceItem.comingUp(from: maintenanceItems, on: date, appointments: appointments)
+        if !items.isEmpty {
+            ComingUpSectionView(items: items, appointments: appointments, date: date,
+                isExpanded: $comingUpExpanded, openMaintenance: openMaintenance)
+        }
     }
 
     private func dailyBars(_ days: [DailyHabitStat]) -> some View {

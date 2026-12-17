@@ -38,6 +38,13 @@ enum JournalPalette {
         }
     }
 
+    static func calendarAccent(for identifier: String) -> Color {
+        // shortcut: calendar accents can repeat; add saved color choices if more separation is needed.
+        let colors = [plannerAccent, timelineTerracotta, paperSecondaryInk, raised, timelineTan, paperInk]
+        let hash = identifier.utf8.reduce(UInt64(5381)) { ($0 &* 33) &+ UInt64($1) }
+        return colors[Int(hash % UInt64(colors.count))]
+    }
+
     private static func adaptive(light: Int, dark: Int) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
             let match = appearance.bestMatch(from: [.aqua, .darkAqua])

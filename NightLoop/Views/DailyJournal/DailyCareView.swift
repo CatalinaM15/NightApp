@@ -15,7 +15,7 @@ struct DailyCareView: View {
     let date: Date
     @ObservedObject var undoCoordinator: CompletionUndoCoordinator
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isExpanded = true
+    @State private var isExpanded = false
     @State private var expandedPeriods: Set<DailyCarePeriod> = []
     @State private var currentPeriod: DailyCarePeriod?
     @State private var selectedDetailStep: NightRoutineStep?
@@ -324,24 +324,20 @@ struct DailyCareView: View {
         do {
             let change = try MaintenanceStore.setWeeklyCompletion(completed, for: chore, on: date, in: modelContext)
             choreToUncheck = nil
-            undoCoordinator.offer(message: completed ? "Completed \(chore.title)" : "Cleared \(chore.title)") {
-                do { try MaintenanceStore.undoWeeklyCompletion(change, for: chore, in: modelContext) }
-                catch { errorMessage = error.localizedDescription }
+            if change.removed.count > 1 {
+                undoCoordinator.offer(message: completed ? "Completed \(chore.title)" : "Cleared \(chore.title)") {
+                    do { try MaintenanceStore.undoWeeklyCompletion(change, for: chore, in: modelContext) }
+                    catch { errorMessage = error.localizedDescription }
+                }
             }
         } catch { errorMessage = error.localizedDescription }
     }
 
     private func setActivityCompletion(_ completed: Bool, selection: SlotSelectionHistory) {
         do {
-            let previousCompletion = selection.completedAt
             if completed { try TodayCardsStore.complete(selection, in: modelContext) }
             else { try TodayCardsStore.undoCompletion(selection, in: modelContext) }
-            undoCoordinator.offer(message: completed ? "Completed \(selection.optionName)" : "Unchecked \(selection.optionName)") {
-                do {
-                    selection.completedAt = previousCompletion
-                    try modelContext.save()
-                } catch { errorMessage = error.localizedDescription }
-            }
+
         } catch { errorMessage = error.localizedDescription }
     }
 
@@ -349,10 +345,6 @@ struct DailyCareView: View {
         do {
             let completionDate = date
             try updateCompletion(completed, for: step, in: routine, on: completionDate)
-            undoCoordinator.offer(message: completed ? "Completed \(step.title)" : "Unchecked \(step.title)") {
-                do { try updateCompletion(!completed, for: step, in: routine, on: completionDate) }
-                catch { errorMessage = error.localizedDescription }
-            }
         } catch { errorMessage = error.localizedDescription }
     }
 

@@ -52,11 +52,15 @@ struct TomorrowEventsSection: View {
                     .help("Refresh calendar")
                     .disabled(viewModel.isLoading)
             }
-            VStack(alignment: .leading, spacing: 12) { content }
-                .font(.callout)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) { content }
+                    .font(.callout)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: .infinity, alignment: .top)
         }
         .task(id: "\(CivilDay(date: date).key)-\(refreshRevision)-\(storedSelection)") { await refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: .calendarAccessDidChange)) { _ in Task { await refresh() } }
         .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in Task { await refresh() } }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { await refresh() } }
     }
@@ -76,7 +80,7 @@ struct TomorrowEventsSection: View {
         switch viewModel.permissionState {
         case .notDetermined:
             if entireWeek {
-                Text("Connect Calendar above to see this week.").foregroundStyle(JournalPalette.paperSecondaryInk)
+                Text("Connect Calendar on the left to see this week.").foregroundStyle(JournalPalette.paperSecondaryInk)
             } else {
                 Text("Connect Calendar for Today and Week.").foregroundStyle(JournalPalette.paperSecondaryInk)
                 Button("Connect Calendar") {
@@ -155,12 +159,7 @@ private struct CalendarEventRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Circle()
-                .fill(Color(
-                    red: event.calendarColor.red,
-                    green: event.calendarColor.green,
-                    blue: event.calendarColor.blue,
-                    opacity: event.calendarColor.alpha
-                ))
+                .fill(JournalPalette.calendarAccent(for: event.calendarID))
                 .frame(width: 8, height: 8)
                 .padding(.top, 6)
 

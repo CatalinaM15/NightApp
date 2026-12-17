@@ -7,6 +7,9 @@ struct MaintenanceDetailView: View {
     let item: MaintenanceItem
     let kind: MaintenanceKind
     @ObservedObject var undoCoordinator: CompletionUndoCoordinator
+    @Query private var appointments: [DoctorAppointment]
+    @State private var showsAppointmentEditor = false
+    private var appointment: DoctorAppointment? { appointments.first { $0.itemID == item.id } }
     @State private var recordDate = Date.now
     @State private var showsEditor = false
     @State private var editingRecord: MaintenanceRecord?
@@ -19,20 +22,35 @@ struct MaintenanceDetailView: View {
             HStack {
                 Text(item.title).font(.title2.weight(.semibold))
                 Spacer()
-                Button("Close") { dismiss() }
+                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
             }
             HStack {
                 Text(MaintenanceFrequency(rawValue: item.frequency)?.title ?? item.frequency)
                     .font(.subheadline).foregroundStyle(.secondary)
                 Spacer()
                 Button("Edit", systemImage: "pencil") { showsEditor = true }
+                    .buttonStyle(JournalActionButtonStyle())
             }
             Text(kind != .doctorVisits ? item.elapsedText(on: .now) : "Last visit: \(item.elapsedText(on: .now))")
                 .font(.subheadline)
+            if kind == .doctorVisits {
+                if let appointment {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(appointment.status(on: .now)).font(.headline)
+                        Text(appointment.start.formatted(date: .abbreviated, time: .shortened))
+                    }
+                }
+                Button(appointment == nil ? "Schedule Visit" : "Edit Scheduled Visit", systemImage: "calendar.badge.clock") {
+                    showsAppointmentEditor = true
+                }
+                .buttonStyle(JournalActionButtonStyle())
+            }
             DatePicker(kind != .doctorVisits ? "Completed on" : "Visit date", selection: $recordDate, in: ...Date.now, displayedComponents: .date)
             Button(kind.recordAction, systemImage: "checkmark.circle") { record() }
+                .buttonStyle(.borderedProminent)
                 .disabled(item.isRecorded(on: recordDate))
-            Text("History").font(.headline)
+            Divider().overlay(JournalPalette.paperRule.opacity(0.3))
+            Text("History").font(.headline).accessibilityAddTraits(.isHeader)
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     if item.records.isEmpty { Text("No dates recorded yet.").foregroundStyle(.secondary) }
@@ -41,9 +59,9 @@ struct MaintenanceDetailView: View {
                             Text(record.date.formatted(date: .abbreviated, time: .omitted))
                             Spacer()
                             Button("Edit date", systemImage: "pencil") { editingRecord = record }
-                                .labelStyle(.iconOnly).buttonStyle(.borderless)
+                                .labelStyle(.iconOnly).buttonStyle(JournalIconButtonStyle())
                             Button("Remove date", systemImage: "trash", role: .destructive) { deletingRecord = record }
-                                .labelStyle(.iconOnly).buttonStyle(.borderless)
+                                .labelStyle(.iconOnly).buttonStyle(JournalIconButtonStyle())
                         }
                     }
                 }
@@ -52,6 +70,10 @@ struct MaintenanceDetailView: View {
             .frame(maxHeight: 230)
             if let errorMessage { Text(errorMessage).font(.caption).foregroundStyle(.red) }
             Button("Delete \(kind.itemName)", role: .destructive) { confirmsDeletion = true }
+                .disabled(appointment != nil)
+            if appointment != nil {
+                Text("Cancel the scheduled visit before deleting this doctor.").font(.caption).foregroundStyle(.secondary)
+            }
             if let message = undoCoordinator.message {
                 UndoToast(message: message, undo: undoCoordinator.undo)
             }
@@ -61,6 +83,9 @@ struct MaintenanceDetailView: View {
         .foregroundStyle(JournalPalette.paperInk)
         .background(JournalPalette.timePickerCream)
         .tint(JournalPalette.plannerAccent)
+        .sheet(isPresented: $showsAppointmentEditor) {
+            DoctorAppointmentEditor(item: item, appointment: appointment)
+        }
         .sheet(isPresented: $showsEditor) { MaintenanceEditorView(kind: kind, item: item) }
         .sheet(item: $editingRecord) { record in
             MaintenanceRecordEditor(record: record, undoCoordinator: undoCoordinator)
@@ -91,10 +116,29 @@ struct MaintenanceDetailView: View {
 
     private func record() {
         do {
-            let record = try MaintenanceStore.record(item, on: recordDate, in: modelContext)
+            let confirmed = appointment.flatMap { appointment in
+                Calendar.autoupdatingCurrent.startOfDay(for: recordDate) >= Calendar.autoupdatingCurrent.startOfDay(for: appointment.start)
+                    ? appointment : nil
+            }
+            let savedAppointment = confirmed.map { ($0.itemID, $0.start, $0.end, $0.eventID, $0.calendarID) }
+            let record: MaintenanceRecord
+            if kind == .doctorVisits {
+                record = try MaintenanceStore.recordVisit(item, on: recordDate, confirming: confirmed, in: modelContext)
+            } else {
+                record = try MaintenanceStore.record(item, on: recordDate, in: modelContext)
+            }
             let recordID = record.id
             undoCoordinator.offer(message: kind != .doctorVisits ? "Recorded \(item.title)" : "Recorded visit to \(item.title)") {
-                do { try MaintenanceStore.removeRecord(id: recordID, in: modelContext) }
+                do {
+                    try modelContext.transaction {
+                        try MaintenanceStore.removeRecord(id: recordID, in: modelContext)
+                        if let savedAppointment {
+                            modelContext.insert(DoctorAppointment(itemID: savedAppointment.0, start: savedAppointment.1,
+                                end: savedAppointment.2, eventID: savedAppointment.3, calendarID: savedAppointment.4))
+                        }
+                        try modelContext.save()
+                    }
+                }
                 catch { errorMessage = error.localizedDescription }
             }
             errorMessage = nil

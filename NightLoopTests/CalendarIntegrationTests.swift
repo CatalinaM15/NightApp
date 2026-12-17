@@ -13,6 +13,44 @@ struct CalendarIntegrationTests {
             isAllDay: allDay, calendarTitle: "Work", calendarColor: CalendarColorComponents(red: 0, green: 0, blue: 0, alpha: 1))
     }
 
+    @Test func firstConnectionLoadsEventsAndRefreshesAccessWithoutRestarting() async {
+        let source = CalendarIntegrationSource()
+        source.permissionState = .notDetermined
+        source.result = [event("connected")]
+        let model = TomorrowEventsViewModel(source: source)
+        await model.requestAccess(for: day)
+        #expect(source.permissionRequests == 1)
+        #expect(source.accessRefreshes == 1)
+        #expect(model.permissionState == .fullAccess)
+        #expect(model.events.map(\.id) == ["connected"])
+        #expect(!model.isLoading)
+    }
+
+    @Test func checkAgainRefreshesExternalPermissionChangesWithoutRequestingAgain() async {
+        let source = CalendarIntegrationSource()
+        source.permissionState = .denied
+        let settings = CalendarSettingsViewModel(source: source)
+        let model = TomorrowEventsViewModel(source: source)
+        source.onRefreshAccess = { source.permissionState = .fullAccess }
+        source.result = [event("after-settings")]
+        let (signals, continuation) = AsyncStream<Void>.makeStream()
+        let observer = NotificationCenter.default.addObserver(forName: .calendarAccessDidChange, object: nil, queue: nil) { _ in
+            continuation.yield(())
+        }
+        defer {
+            NotificationCenter.default.removeObserver(observer)
+            continuation.finish()
+        }
+        settings.checkAgain()
+        var iterator = signals.makeAsyncIterator()
+        _ = await iterator.next()
+        await model.refresh(for: day)
+        #expect(settings.permissionState == .fullAccess)
+        #expect(model.events.map(\.id) == ["after-settings"])
+        #expect(source.permissionRequests == 0)
+        #expect(source.accessRefreshes == 2)
+    }
+
     @Test func refreshForwardsDateAndMultipleCalendarSelectionAndReplacesOldEvents() async {
         let source = CalendarIntegrationSource()
         let model = TomorrowEventsViewModel(source: source)

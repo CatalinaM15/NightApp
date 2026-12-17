@@ -5,6 +5,61 @@ import Testing
 
 @Suite("Day timeline")
 struct DayTimelineTests {
+    @Test func leadingBlankRowIsHiddenWhileActivitiesAndInteriorGapsRemain() {
+        let segments = DayTimelineLayout.segments(for: [item("first", start: 450, end: 465),
+            item("second", start: 495, end: 540)], on: day, calendar: calendar)
+        let visible = segments.filter { $0.isVisible(at: day, calendar: calendar) }
+        #expect(visible.first?.id == "activity-first")
+        #expect(visible.contains { $0.id == "gap-before-second" })
+        #expect(visible.contains { $0.id == "activity-second" })
+        #expect(segments.first?.id == "gap-before-first")
+    }
+
+    @Test func touchingActivitiesShareOneBoundaryLabelButGapsKeepBoth() {
+        let groups = DayTimelineLayout.groups(in: DayTimelineLayout.segments(for: [
+            item("first", start: 450, end: 465), item("second", start: 465, end: 510),
+            item("later", start: 540, end: 600)], on: day, calendar: calendar))
+        #expect(DayTimelineLayout.sharedEndBoundaryIDs(in: groups) == ["group-activity-first"])
+        let overlapping = DayTimelineLayout.groups(in: DayTimelineLayout.segments(for: [
+            item("first", start: 450, end: 480), item("overlap", start: 460, end: 490),
+            item("next", start: 490, end: 510)], on: day, calendar: calendar))
+        #expect(DayTimelineLayout.sharedEndBoundaryIDs(in: overlapping) == ["group-activity-first"])
+    }
+
+    @Test func freeTimeTextIsHiddenBeforeFirstActivityButVisibleBetweenActivities() throws {
+        let segments = DayTimelineLayout.segments(for: [item("first", start: 600, end: 660),
+            item("second", start: 780, end: 840)], on: day, calendar: calendar)
+        let leading = try #require(segments.first { $0.item == nil })
+        #expect(!leading.showsFreeTime(at: day, calendar: calendar))
+        #expect(!leading.showsFreeTime(at: day.addingTimeInterval(9 * 3600), calendar: calendar))
+        let between = try #require(segments.first { $0.item == nil && $0.startDate == day.addingTimeInterval(660 * 60) })
+        #expect(between.showsFreeTime(at: day, calendar: calendar))
+    }
+
+    @Test func freeTimeTextDisappearsAtTenPMIncludingOngoingGaps() {
+        let gap = DayTimelineSegment(id: "evening", item: nil, startDate: day.addingTimeInterval(21 * 3600),
+            endDate: day.addingTimeInterval(24 * 3600), overlapsPrevious: false)
+        #expect(gap.showsFreeTime(at: day.addingTimeInterval(22 * 3600 - 1), calendar: calendar))
+        #expect(!gap.showsFreeTime(at: day.addingTimeInterval(22 * 3600), calendar: calendar))
+        let late = DayTimelineSegment(id: "late", item: nil, startDate: day.addingTimeInterval(22 * 3600),
+            endDate: day.addingTimeInterval(24 * 3600), overlapsPrevious: false)
+        #expect(!late.showsFreeTime(at: day, calendar: calendar))
+    }
+
+    @Test func addTaskButtonsRequireAnHourInsideDaytimeHours() {
+        func gap(_ start: Int, _ end: Int) -> DayTimelineSegment {
+            DayTimelineSegment(id: "gap", item: nil, startDate: day.addingTimeInterval(Double(start) * 60),
+                endDate: day.addingTimeInterval(Double(end) * 60), overlapsPrevious: false)
+        }
+        #expect(gap(360, 420).offersAddTask(at: day, calendar: calendar))
+        #expect(gap(1260, 1320).offersAddTask(at: day, calendar: calendar))
+        #expect(!gap(600, 659).offersAddTask(at: day, calendar: calendar))
+        #expect(!gap(359, 480).offersAddTask(at: day, calendar: calendar))
+        #expect(!gap(1260, 1321).offersAddTask(at: day, calendar: calendar))
+        #expect(!gap(1380, 1440).offersAddTask(at: day, calendar: calendar))
+        #expect(!gap(600, 690).offersAddTask(at: day.addingTimeInterval(631 * 60), calendar: calendar))
+    }
+
     @Test func overlapsShareOneTimeRangeAndKeepIndependentBubbleBounds() throws {
         let segments = DayTimelineLayout.segments(for: [item("first", start: 600, end: 630),
             item("second", start: 605, end: 635), item("third", start: 634, end: 650),

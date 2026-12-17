@@ -12,7 +12,9 @@ struct DayTimelineSegment: Identifiable, Equatable {
         item == nil ? min(104, max(64, duration / 60 * 0.6)) : max(46, duration / 60 * (112.0 / 60))
     }
 
-    func isVisible(at date: Date) -> Bool { item != nil || endDate > date }
+    func isVisible(at date: Date, calendar: Calendar = .autoupdatingCurrent) -> Bool {
+        item != nil || (endDate > date && startDate > calendar.startOfDay(for: startDate))
+    }
 
     func contains(_ date: Date) -> Bool { startDate <= date && date < endDate }
 
@@ -23,6 +25,19 @@ struct DayTimelineSegment: Identifiable, Equatable {
     func progress(at date: Date) -> Double {
         guard duration > 0 else { return 0 }
         return min(1, max(0, date.timeIntervalSince(startDate) / duration))
+    }
+
+    func showsFreeTime(at now: Date, calendar: Calendar = .autoupdatingCurrent) -> Bool {
+        guard item == nil, startDate > calendar.startOfDay(for: startDate),
+              let evening = calendar.date(bySettingHour: 22, minute: 0, second: 0, of: startDate) else { return false }
+        return max(startDate, now) < evening
+    }
+
+    func offersAddTask(at now: Date, calendar: Calendar = .autoupdatingCurrent) -> Bool {
+        guard item == nil, freeDuration(at: now) >= 3600,
+              let morning = calendar.date(bySettingHour: 6, minute: 0, second: 0, of: startDate),
+              let evening = calendar.date(bySettingHour: 22, minute: 0, second: 0, of: startDate) else { return false }
+        return startDate >= morning && endDate <= evening
     }
 
     func taskDraft(at now: Date, calendar: Calendar = .autoupdatingCurrent) -> ScheduledTaskDraft? {

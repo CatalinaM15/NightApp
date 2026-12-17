@@ -91,7 +91,43 @@ typealias MaintenanceItem = NightLoopSchemaV7.MaintenanceItem
 typealias MaintenanceRecord = NightLoopSchemaV7.MaintenanceRecord
 
 extension MaintenanceItem {
+    static func comingUp(from items: [MaintenanceItem], on date: Date, appointments: [DoctorAppointment] = [], calendar: Calendar = .autoupdatingCurrent) -> [MaintenanceItem] {
+        items.compactMap { item -> (item: MaintenanceItem, days: Int)? in
+            guard MaintenanceKind(rawValue: item.kind) != nil,
+                  MaintenanceFrequency(rawValue: item.frequency) != .weekly,
+                  let days = item.comingUpDays(on: date, appointments: appointments, calendar: calendar), days <= 5 else { return nil }
+            return (item, days)
+        }
+        .sorted {
+            if $0.days != $1.days { return $0.days < $1.days }
+            return $0.item.title.localizedStandardCompare($1.item.title) == .orderedAscending
+        }
+        .map(\.item)
+    }
+
+    func comingUpDays(on date: Date, appointments: [DoctorAppointment], calendar: Calendar = .autoupdatingCurrent) -> Int? {
+        if kind == MaintenanceKind.doctorVisits.rawValue,
+           let appointment = appointments.first(where: { $0.itemID == id }) {
+            return appointment.daysUntilVisit(on: date, calendar: calendar)
+        }
+        return daysUntilDue(on: date, calendar: calendar)
+    }
+
     var lastRecordedDate: Date? { records.map(\.date).max() }
+
+    func daysUntilDue(on date: Date, calendar: Calendar = .autoupdatingCurrent) -> Int? {
+        guard let last = lastRecordedDate, let frequency = MaintenanceFrequency(rawValue: frequency) else { return nil }
+        let interval: (Calendar.Component, Int)
+        switch frequency {
+        case .weekly: interval = (.day, 7)
+        case .monthly: interval = (.month, 1)
+        case .quarterly: interval = (.month, 3)
+        case .semiannual: interval = (.month, 6)
+        case .yearly: interval = (.year, 1)
+        }
+        guard let due = calendar.date(byAdding: interval.0, value: interval.1, to: calendar.startOfDay(for: last)) else { return nil }
+        return calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: due).day
+    }
 
     func elapsedText(on date: Date, calendar: Calendar = .autoupdatingCurrent) -> String {
         guard let last = lastRecordedDate else { return "No date recorded" }

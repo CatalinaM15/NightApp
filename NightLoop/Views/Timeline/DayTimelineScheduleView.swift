@@ -1,3 +1,4 @@
+import EventKit
 import SwiftData
 import SwiftUI
 
@@ -7,30 +8,48 @@ struct DayTimelineScheduleView: View {
     let resumedAt: Date
     let undoCoordinator: CompletionUndoCoordinator
     let schedules: [ScheduledTaskSchedule]
+    @Binding var draggedAllDayTask: AllDayTask?
+    let allDayDragToken: UUID
     let edit: (ScheduledTaskOccurrence) -> Void
     let addTask: (ScheduledTaskDraft) -> Void
     @Query private var tasks: [ScheduledTask]
     @Query private var records: [ScheduledTaskOccurrenceRecord]
+    @Query private var calendarCompletions: [CalendarEventCompletion]
     @Environment(\.modelContext) private var context
-    @State private var draggedTask: ScheduledTaskOccurrence?
-    @State private var dragToken = UUID()
+    @Binding var draggedTask: ScheduledTaskOccurrence?
+    @Binding var dragToken: UUID
     @State private var dropProposal: ScheduledTaskDropProposal?
     @State private var pendingMove: ScheduledTaskDropProposal?
     @State private var confirmsMoveScope = false
     @State private var errorMessage: String?
+    @Binding var draggedCalendarEvent: NightLoopCalendarEvent?
+    @State private var editingCalendarEvent: NightLoopCalendarEvent?
+    @AppStorage(CalendarEditingPolicy.storageKey) private var storedPolicy = ""
+
+    private func canEdit(_ event: NightLoopCalendarEvent) -> Bool {
+        CalendarEditingPolicy(storedValue: storedPolicy).allowsEditing(event.calendarID, writable: event.isWritable)
+    }
 
     init(date: Date, events: [NightLoopCalendarEvent], resumedAt: Date,
-         undoCoordinator: CompletionUndoCoordinator, schedules: [ScheduledTaskSchedule], edit: @escaping (ScheduledTaskOccurrence) -> Void,
+         undoCoordinator: CompletionUndoCoordinator, schedules: [ScheduledTaskSchedule], draggedAllDayTask: Binding<AllDayTask?>,
+         allDayDragToken: UUID, draggedTask: Binding<ScheduledTaskOccurrence?>, draggedCalendarEvent: Binding<NightLoopCalendarEvent?>, dragToken: Binding<UUID>, edit: @escaping (ScheduledTaskOccurrence) -> Void,
          addTask: @escaping (ScheduledTaskDraft) -> Void) {
         self.date = date
         self.events = events
         self.resumedAt = resumedAt
         self.undoCoordinator = undoCoordinator
         self.schedules = schedules
+        _draggedAllDayTask = draggedAllDayTask
+        self.allDayDragToken = allDayDragToken
+        _draggedTask = draggedTask
+        _draggedCalendarEvent = draggedCalendarEvent
+        _dragToken = dragToken
         self.edit = edit
         self.addTask = addTask
         _tasks = Query(ScheduledTaskRecurrenceStore.taskDescriptor(on: date, schedules: schedules))
         _records = Query(ScheduledTaskRecurrenceStore.recordDescriptor(on: date))
+        let eventIDs = events.map(\.id)
+        _calendarCompletions = Query(filter: #Predicate<CalendarEventCompletion> { eventIDs.contains($0.eventID) })
     }
 
     private var occurrences: [ScheduledTaskOccurrence] {
@@ -43,33 +62,41 @@ struct DayTimelineScheduleView: View {
             let dayOccurrences = occurrences
             let occurrenceByID = Dictionary(uniqueKeysWithValues: dayOccurrences.map { ($0.id, $0) })
             let items = DayTimelineItem.occurrences(dayOccurrences) + DayTimelineItem.appointments(events)
-            let segments = DayTimelineLayout.segments(for: items, on: date)
+            let isDragging = draggedAllDayTask != nil || draggedTask != nil || draggedCalendarEvent != nil
+            let schedulingAllDay = draggedAllDayTask != nil || draggedCalendarEvent?.isAllDay == true
+            let segments = items.isEmpty && schedulingAllDay
+                ? DayTimelineLayout.emptyHourSegments(on: date) : DayTimelineLayout.segments(for: items, on: date)
             let groups = DayTimelineLayout.groups(in: segments)
-            let target = groups.first { $0.range.contains(resumedAt) }
-            if segments.allSatisfy({ $0.item == nil }) {
+            let sharedEndBoundaries = DayTimelineLayout.sharedEndBoundaryIDs(in: groups)
+            let visibleGroups = groups.filter { $0.range.isVisible(at: now) || isDragging }
+            let target = visibleGroups.first { $0.range.contains(resumedAt) }
+            if segments.allSatisfy({ $0.item == nil }) && !schedulingAllDay {
                 DayTimelineEmptyState(date: date, now: now)
             } else {
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
-                            ForEach(groups.filter { $0.range.isVisible(at: now) }) { group in
+                            ForEach(visibleGroups) { group in
+                                let showsEndTime = !sharedEndBoundaries.contains(group.id)
                                 if group.isOverlapping {
-                                    DayTimelineOverlapGroup(group: group, now: now) { segment in
+                                    DayTimelineOverlapGroup(group: group, now: now, showsEndTime: showsEndTime) { segment in
                                         activityRow(segment, now: now, occurrenceByID: occurrenceByID, showsTrack: false,
                                                     showsInlineIcon: group.segments.count > 3)
-                                            .modifier(TimelineRescheduleTarget(source: draggedTask, token: dragToken, segment: segment,
+                                            .modifier(TimelineRescheduleTarget(source: draggedAllDayTask == nil ? draggedTask : nil, allDaySource: draggedAllDayTask, calendarSource: draggedCalendarEvent,
+                                                token: draggedAllDayTask == nil ? dragToken : allDayDragToken, segment: segment,
                                                 date: date, items: items, proposal: $dropProposal, accept: receiveDrop))
                                     }
                                     .id(group.id)
                                 } else if let segment = group.segments.first {
                                     Group {
                                         if segment.item != nil {
-                                            activityRow(segment, now: now, occurrenceByID: occurrenceByID)
+                                            activityRow(segment, now: now, occurrenceByID: occurrenceByID, showsEndTime: showsEndTime)
                                         } else {
                                             DayTimelineGapRow(segment: segment, now: now, addTask: addTask)
                                         }
                                     }
-                                    .modifier(TimelineRescheduleTarget(source: draggedTask, token: dragToken, segment: segment,
+                                    .modifier(TimelineRescheduleTarget(source: draggedAllDayTask == nil ? draggedTask : nil, allDaySource: draggedAllDayTask, calendarSource: draggedCalendarEvent,
+                                        token: draggedAllDayTask == nil ? dragToken : allDayDragToken, segment: segment,
                                         date: date, items: items, proposal: $dropProposal, accept: receiveDrop))
                                     .id(group.id)
                                 }
@@ -109,20 +136,33 @@ struct DayTimelineScheduleView: View {
         } message: {
             if let pendingMove { Text("Move to \(pendingMove.startDate.formatted(date: .omitted, time: .shortened)). Duration stays unchanged.") }
         }
-        .alert("Task Could Not Be Updated", isPresented: Binding(
+        .sheet(item: $editingCalendarEvent) { event in
+            CalendarEventEditorView(event: event) { title, start, end, isAllDay, scope in
+                try CalendarSyncService(eventStore: EKEventStore()).update(event, title: title, start: start, end: end, scope: scope, isAllDay: isAllDay, in: context)
+            } delete: { scope in
+                try CalendarSyncService(eventStore: EKEventStore()).delete(event, scope: scope)
+            }
+        }
+        .onChange(of: date) { _, _ in draggedCalendarEvent = nil; dropProposal = nil }
+        .onChange(of: storedPolicy) { _, _ in draggedCalendarEvent = nil; dropProposal = nil }
+        .onChange(of: draggedAllDayTask?.id) { _, id in if id != nil { draggedCalendarEvent = nil } }
+        .onChange(of: draggedTask?.id) { _, id in if id != nil { draggedCalendarEvent = nil } }
+        .alert("Item Could Not Be Updated", isPresented: Binding(
             get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
         )) { Button("OK", role: .cancel) {} } message: { Text(errorMessage ?? "Please try again.") }
     }
 
     @ViewBuilder private func activityRow(_ segment: DayTimelineSegment, now: Date,
-                                          occurrenceByID: [String: ScheduledTaskOccurrence], showsTrack: Bool = true,
+                                          occurrenceByID: [String: ScheduledTaskOccurrence], showsEndTime: Bool = true, showsTrack: Bool = true,
                                           showsInlineIcon: Bool = false) -> some View {
         if let item = segment.item {
             if let task = item.occurrenceID.flatMap({ occurrenceByID[$0] }) {
                 DayTimelineActivityRow(segment: segment, item: item, now: now,
                     completion: Binding(get: { task.isCompleted }, set: { setCompleted($0, task: task) }),
-                    edit: { edit(task) }, showsTrack: showsTrack, showsInlineIcon: showsInlineIcon)
+                    edit: { edit(task) }, showsEndTime: showsEndTime, showsTrack: showsTrack, showsInlineIcon: showsInlineIcon)
                     .onDrag {
+                        draggedCalendarEvent = nil
+                        draggedAllDayTask = nil
                         draggedTask = task
                         dragToken = UUID()
                         dropProposal = nil
@@ -130,12 +170,54 @@ struct DayTimelineScheduleView: View {
                     }
                     .accessibilityAction(named: Text("Reschedule")) { edit(task) }
             } else {
-                DayTimelineActivityRow(segment: segment, item: item, now: now, showsTrack: showsTrack, showsInlineIcon: showsInlineIcon)
+                DayTimelineActivityRow(segment: segment, item: item, now: now,
+                    completion: Binding(get: { calendarCompletions.contains { $0.eventID == item.id } },
+                                        set: { setCalendarCompleted($0, item: item) }),
+                    edit: events.first(where: { $0.id == item.id && canEdit($0) }).map { event in
+                        { editingCalendarEvent = event }
+                    }, showsEndTime: showsEndTime, showsTrack: showsTrack, showsInlineIcon: showsInlineIcon)
+                    .onDrag {
+                        guard let event = events.first(where: { $0.id == item.id }), canEdit(event) else { return NSItemProvider() }
+                        draggedTask = nil
+                        draggedAllDayTask = nil
+                        draggedCalendarEvent = event
+                        dragToken = UUID()
+                        dropProposal = nil
+                        return NSItemProvider(object: "\(dragToken.uuidString):\(event.id)" as NSString)
+                    }
+                    .help(events.first(where: { $0.id == item.id }).map { canEdit($0) } == true
+                        ? "Click to change times, or drag to move this event" : "Calendar editing locked. Unlock in Choose Calendars.")
             }
         }
     }
 
     private func receiveDrop(_ id: String, _ start: Date) {
+        if let event = draggedCalendarEvent, event.id == id {
+            draggedCalendarEvent = nil
+            dropProposal = nil
+            guard event.isAllDay || event.startDate != start else { return }
+            do {
+                let service = CalendarSyncService(eventStore: EKEventStore())
+                let end = start.addingTimeInterval(event.timelineDragDuration)
+                if event.isAllDay {
+                    try service.scheduleAllDay(event, start: start, end: end, in: context)
+                } else {
+                    try service.reschedule(event, start: start, end: end)
+                }
+            } catch { errorMessage = error.localizedDescription }
+            return
+        }
+        if let allDay = draggedAllDayTask, allDay.id.uuidString == id {
+            draggedAllDayTask = nil
+            draggedTask = nil
+            dropProposal = nil
+            var draft = ScheduledTaskDraft(startingAt: start)
+            draft.title = allDay.title
+            draft.iconName = allDay.iconName
+            do { _ = try AllDayTaskStore.schedule(allDay, draft: draft, in: context) }
+            catch { errorMessage = error.localizedDescription }
+            return
+        }
         draggedTask = nil
         dropProposal = nil
         guard let task = occurrences.first(where: { $0.id == id }), task.draft.startDate != start else { return }
@@ -156,14 +238,14 @@ struct DayTimelineScheduleView: View {
     }
 
     private func setCompleted(_ value: Bool, task: ScheduledTaskOccurrence) {
-        let previous = task.completedAt
         do {
             try ScheduledTaskRecurrenceStore.setCompleted(value, for: task, in: context)
-            undoCoordinator.offer(message: value ? "Task completed" : "Task reopened") {
-                guard task.task.modelContext != nil else { return }
-                do { try ScheduledTaskRecurrenceStore.setCompleted(previous != nil, for: task, at: previous ?? .now, in: context) }
-                catch { errorMessage = error.localizedDescription }
-            }
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    private func setCalendarCompleted(_ value: Bool, item: DayTimelineItem) {
+        do {
+            try CalendarEventCompletionStore.setCompleted(value, eventID: item.id, in: context)
         } catch { errorMessage = error.localizedDescription }
     }
 }

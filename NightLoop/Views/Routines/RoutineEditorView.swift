@@ -12,6 +12,11 @@ struct RoutineEditorView: View {
     let showsCarePeriods: Bool
     let save: (String, String, Int, Bool, [RoutineStepDraft]) throws -> Void
 
+    let saveExperimentPeriod: ((Date, Int) throws -> Void)?
+    @State private var experimentStart: Date
+    @State private var experimentDuration: Int
+    @State private var durationChoice: Int
+
     @State private var routineTitle: String
     @State private var iconName: String
     @State private var scheduledWeekdaysMask: Int
@@ -33,6 +38,9 @@ struct RoutineEditorView: View {
         allowsTitleEditing: Bool = true,
         showsSchedule: Bool = true,
         showsCarePeriods: Bool = false,
+        experimentStart: Date = .now,
+        experimentDuration: Int = 30,
+        saveExperimentPeriod: ((Date, Int) throws -> Void)? = nil,
         save: @escaping (String, String, Int, Bool, [RoutineStepDraft]) throws -> Void
     ) {
         self.title = title
@@ -42,6 +50,10 @@ struct RoutineEditorView: View {
         self.allowsTitleEditing = allowsTitleEditing
         self.showsSchedule = showsSchedule
         self.showsCarePeriods = showsCarePeriods
+        self.saveExperimentPeriod = saveExperimentPeriod
+        _experimentStart = State(initialValue: experimentStart)
+        _experimentDuration = State(initialValue: experimentDuration)
+        _durationChoice = State(initialValue: [7, 14, 21, 30].contains(experimentDuration) ? experimentDuration : 0)
         self.save = save
         _routineTitle = State(initialValue: initialTitle)
         _iconName = State(initialValue: initialIcon)
@@ -59,6 +71,29 @@ struct RoutineEditorView: View {
                     .textFieldStyle(.roundedBorder)
             } else {
                 Text(routineTitle).font(.headline)
+            }
+
+            if saveExperimentPeriod != nil {
+                VStack(alignment: .leading, spacing: 10) {
+                    DatePicker("Start date", selection: $experimentStart, displayedComponents: .date)
+                    Picker("Duration", selection: $durationChoice) {
+                        ForEach([7, 14, 21, 30], id: \.self) { days in
+                            Text("\(days) days").tag(days)
+                        }
+                        Text("Custom").tag(0)
+                    }
+                    .onChange(of: durationChoice) { _, days in
+                        if days > 0 { experimentDuration = days }
+                    }
+                    if durationChoice == 0 {
+                        TextField("Days", value: $experimentDuration, format: .number)
+                            .textFieldStyle(.roundedBorder)
+                    }
+                    if let end = Calendar.autoupdatingCurrent.date(byAdding: .day, value: max(1, experimentDuration) - 1, to: experimentStart) {
+                        Text("Ends \(end.formatted(date: .abbreviated, time: .omitted))")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
             }
 
             if allowsTypeSelection {
@@ -171,6 +206,7 @@ struct RoutineEditorView: View {
     private func performSave() {
         do {
             try save(routineTitle, iconName, scheduledWeekdaysMask, isGrouped, isGrouped ? stepDrafts : [])
+            try saveExperimentPeriod?(experimentStart, experimentDuration)
             dismiss()
         } catch {
             errorMessage = error.localizedDescription
@@ -178,6 +214,7 @@ struct RoutineEditorView: View {
     }
 
     private var canSave: Bool {
+        (saveExperimentPeriod == nil || (1...3650).contains(experimentDuration)) &&
         !routineTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
         scheduledWeekdaysMask != 0 &&
         (!isGrouped || (!stepDrafts.isEmpty && stepDrafts.allSatisfy {

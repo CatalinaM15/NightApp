@@ -3,13 +3,14 @@ import SwiftUI
 struct DayTimelineOverlapGroup<Content: View>: View {
     let group: DayTimelineGroup
     let now: Date
+    var showsEndTime = true
     @ViewBuilder let content: (DayTimelineSegment) -> Content
     @State private var contentHeight = 0.0
 
     var body: some View {
         let height = max(group.height, contentHeight)
         HStack(spacing: 10) {
-            DayTimelineHourLabels(segment: group.range, now: now, height: height)
+            DayTimelineHourLabels(segment: group.range, now: now, showsEndTime: showsEndTime, height: height)
             ZStack(alignment: .topLeading) {
                 ForEach(Array(group.segments.enumerated()), id: \.element.id) { index, segment in
                     let bounds = group.bubbleBounds(for: segment, height: height)

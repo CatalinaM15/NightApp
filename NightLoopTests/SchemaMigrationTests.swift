@@ -6,6 +6,33 @@ import Testing
 @MainActor
 @Suite("Schema migrations")
 struct SchemaMigrationTests {
+    @Test func versionSixteenPreservesExperimentRecordsWhenAddingPeriods() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appending(path: "Experiments.store")
+        let id = UUID()
+        do {
+            let schema = Schema(versionedSchema: NightLoopSchemaV16.self)
+            let container = try ModelContainer(for: schema, configurations: ModelConfiguration("Experiments", schema: schema, url: url, cloudKitDatabase: .none))
+            let routine = Routine(id: id, title: "Read", isGrouped: true, cardSlot: 5)
+            container.mainContext.insert(routine)
+            let step = NightRoutineStep(title: "Ten pages", order: 0, routine: routine)
+            container.mainContext.insert(step)
+            container.mainContext.insert(NightRoutineStepCompletion(date: .now, step: step))
+            try container.mainContext.save()
+        }
+        let schema = Schema(versionedSchema: NightLoopSchemaV17.self)
+        let migrated = try ModelContainer(for: schema, migrationPlan: NightLoopMigrationPlan.self,
+            configurations: ModelConfiguration("Experiments", schema: schema, url: url, cloudKitDatabase: .none))
+        let routine = try #require(try migrated.mainContext.fetch(FetchDescriptor<Routine>()).first)
+        #expect(routine.id == id)
+        #expect(routine.steps.first?.completions.count == 1)
+        migrated.mainContext.insert(ExperimentPeriod(routineID: id, startDate: .now, durationDays: 21))
+        try migrated.mainContext.save()
+        #expect(try migrated.mainContext.fetch(FetchDescriptor<ExperimentPeriod>()).first?.durationDays == 21)
+    }
+
     @Test func versionTenPreservesChoresAndSavesOrderAcrossReopening() throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

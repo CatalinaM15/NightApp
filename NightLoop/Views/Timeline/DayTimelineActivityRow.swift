@@ -6,6 +6,7 @@ struct DayTimelineActivityRow: View {
     let now: Date
     var completion: Binding<Bool>? = nil
     var edit: (() -> Void)? = nil
+    var showsEndTime = true
     var showsTrack = true
     var showsInlineIcon = false
     @State private var isHovered = false
@@ -20,7 +21,7 @@ struct DayTimelineActivityRow: View {
         let completed = completion?.wrappedValue == true
         HStack(spacing: 10) {
             if showsTrack {
-                DayTimelineHourLabels(segment: segment, now: now)
+                DayTimelineHourLabels(segment: segment, now: now, showsEndTime: showsEndTime)
                 DayTimelineBubble(segment: segment, now: now)
             } else if showsInlineIcon {
                 Image(systemName: item.iconName)
@@ -34,13 +35,20 @@ struct DayTimelineActivityRow: View {
                     Button(action: edit) { Text(item.title).font(.system(.title3, design: .rounded, weight: .semibold)).strikethrough(completed).multilineTextAlignment(.leading) }
                         .buttonStyle(.plain).accessibilityLabel("Edit \(item.title)")
                 } else {
-                    Text(item.title).font(.system(.title3, design: .rounded, weight: .semibold))
+                    Text(item.title).font(.system(.title3, design: .rounded, weight: .semibold)).strikethrough(completed)
                 }
                 if segment.contains(now) {
                     Text("\(DayTimelineSegment.durationLabel(item.endDate.timeIntervalSince(now))) remaining")
                         .font(.caption).foregroundStyle(JournalPalette.plannerAccent)
                 }
-                if !details.isEmpty { Text(details).font(.caption).foregroundStyle(JournalPalette.paperSecondaryInk) }
+                if !details.isEmpty {
+                    HStack(spacing: 5) {
+                        if let calendarID = item.calendarID {
+                            Circle().fill(JournalPalette.calendarAccent(for: calendarID)).frame(width: 8, height: 8)
+                        }
+                        Text(details).font(.caption).foregroundStyle(JournalPalette.paperSecondaryInk)
+                    }
+                }
             }
             .foregroundStyle(completed ? JournalPalette.paperSecondaryInk : JournalPalette.paperInk)
             .frame(maxWidth: .infinity, alignment: .leading)

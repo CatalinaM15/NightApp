@@ -6,6 +6,8 @@ import Foundation
 final class CalendarIntegrationSource: CalendarEventSource {
     var permissionState: CalendarPermissionState = .fullAccess
     var result: [NightLoopCalendarEvent] = []
+    var onRefreshAccess: (() -> Void)?
+    private(set) var accessRefreshes = 0
     var onFetch: (() throws -> Void)?
     private(set) var lastDate: Date?
     private(set) var lastSelection: CalendarSelection?
@@ -13,6 +15,10 @@ final class CalendarIntegrationSource: CalendarEventSource {
     private(set) var fetches = 0
     private(set) var permissionRequests = 0
 
+    func refreshAccess() {
+        accessRefreshes += 1
+        onRefreshAccess?()
+    }
     func availableCalendars() -> [EKCalendar] { [] }
     func fetchEvents(on date: Date, calendar: Calendar, selection: CalendarSelection, entireWeek: Bool) throws -> [NightLoopCalendarEvent] {
         fetches += 1

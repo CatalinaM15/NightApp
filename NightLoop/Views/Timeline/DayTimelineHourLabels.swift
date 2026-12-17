@@ -3,6 +3,7 @@ import SwiftUI
 struct DayTimelineHourLabels: View {
     let segment: DayTimelineSegment
     let now: Date
+    var showsEndTime = true
     var height: Double? = nil
 
     var body: some View {
@@ -16,9 +17,11 @@ struct DayTimelineHourLabels: View {
                 Text(segment.startDate, style: .time)
                     .opacity(isCurrent && currentY < 22 ? 0 : 1)
                     .offset(y: -6)
-                Text(segment.endDate, style: .time)
-                    .opacity(isCurrent && height - currentY < 22 ? 0 : 1)
-                    .offset(y: height - 6)
+                if showsEndTime {
+                    Text(segment.endDate, style: .time)
+                        .opacity(isCurrent && height - currentY < 22 ? 0 : 1)
+                        .offset(y: height - 6)
+                }
             }
             if isCurrent {
                 Text(now, style: .time)

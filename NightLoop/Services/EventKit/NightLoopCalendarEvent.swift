@@ -16,6 +16,18 @@ struct NightLoopCalendarEvent: Identifiable, Hashable, Sendable {
     let calendarTitle: String
     let calendarColor: CalendarColorComponents
 
+    var calendarID: String = ""
+    var eventIdentifier: String = ""
+    var isWritable = false
+    var taskIcon: String? = nil
+    var isRecurring = false
+
+    var timelineDragDuration: TimeInterval { isAllDay ? 30 * 60 : endDate.timeIntervalSince(startDate) }
+
+    static func identity(calendarID: String, eventIdentifier: String, start: Date) -> String {
+        "calendar-\(calendarID)-\(eventIdentifier)-\(start.timeIntervalSinceReferenceDate)"
+    }
+
     func overlaps(_ range: Range<Date>) -> Bool {
         startDate < range.upperBound && endDate > range.lowerBound
     }

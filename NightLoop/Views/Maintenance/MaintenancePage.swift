@@ -13,6 +13,12 @@ struct MaintenancePage: View {
     @State private var selectedItem: MaintenanceItem?
     @State private var selectedDay: RoutineWeekday?
 
+    private var displayedFrequencies: [MaintenanceFrequency] {
+        kind.frequencies.filter { frequency in
+            frequency == .weekly || matchingItems.contains { $0.frequency == frequency.rawValue }
+        }
+    }
+
     private var matchingItems: [MaintenanceItem] { items.filter { $0.kind == kind.rawValue } }
 
     var body: some View {
@@ -37,9 +43,6 @@ struct MaintenancePage: View {
                     Label(kind.title, systemImage: kind.iconName)
                         .font(.system(.title, design: .rounded, weight: .semibold))
                         .foregroundStyle(JournalPalette.timePickerCream)
-                    Text(kind == .chores ? "A little care for your space." : kind == .personalMaintenance ? "Your personal care, at a comfortable rhythm." : "Appointments, care, and a history you can trust.")
-                        .font(.callout)
-                        .foregroundStyle(JournalPalette.secondaryInk)
                 }
                 .padding(.vertical, 8)
                 if kind == .personalMaintenance {
@@ -56,29 +59,35 @@ struct MaintenancePage: View {
                         }
                     }
                 }
-                ForEach(kind.frequencies) { frequency in
-                    JournalSection(title: frequency.title, systemImage: frequency == .weekly ? "calendar" : "clock") {
-                        if frequency == .weekly {
-                            weeklySchedule
-                        } else {
-                            let entries = matchingItems.filter { $0.frequency == frequency.rawValue }
-                            if entries.isEmpty {
-                                Text("No entries yet").font(.caption).foregroundStyle(JournalPalette.paperSecondaryInk)
-                            }
-                            ForEach(entries) { item in
-                                MaintenanceItemRow(item: item, kind: kind, date: date, undoCoordinator: undoCoordinator) {
-                                    selectedItem = item
+                if matchingItems.isEmpty {
+                    ContentUnavailableView("No \(kind.pluralName) Yet", systemImage: kind.iconName,
+                        description: Text("Add your first \(kind.itemName.lowercased()) to track its schedule and history."))
+                        .foregroundStyle(JournalPalette.paperInk)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 20)
+                        .journalCard()
+                } else {
+                    ForEach(displayedFrequencies) { frequency in
+                        JournalSection(title: frequency.title, systemImage: frequency == .weekly ? "calendar" : "clock") {
+                            if frequency == .weekly {
+                                weeklySchedule
+                            } else {
+                                let entries = matchingItems.filter { $0.frequency == frequency.rawValue }
+                                ForEach(entries) { item in
+                                    MaintenanceItemRow(item: item, kind: kind, date: date, undoCoordinator: undoCoordinator) {
+                                        selectedItem = item
+                                    }
                                 }
                             }
+                        } accessory: {
+                            Button("Add \(kind.itemName)", systemImage: "plus") {
+                                newFrequency = frequency
+                                showsNewItem = true
+                            }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(JournalIconButtonStyle())
+                            .help("Add \(frequency.title.lowercased()) \(kind.itemName.lowercased())")
                         }
-                    } accessory: {
-                        Button("Add \(kind.itemName)", systemImage: "plus") {
-                            newFrequency = frequency
-                            showsNewItem = true
-                        }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(JournalIconButtonStyle())
-                        .help("Add \(frequency.title.lowercased()) \(kind.itemName.lowercased())")
                     }
                 }
             }
@@ -142,7 +151,7 @@ private struct WeeklyChoreDayView: View {
             HStack {
                 Text(weekday.fullName).font(.title2.weight(.semibold))
                 Spacer()
-                Button("Close") { dismiss() }
+                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
@@ -199,6 +208,7 @@ private struct WeeklyChoreDayView: View {
 }
 
 private struct MaintenanceItemRow: View {
+    @Query private var appointments: [DoctorAppointment]
     @Environment(\.modelContext) private var modelContext
     let item: MaintenanceItem
     let kind: MaintenanceKind
@@ -213,17 +223,38 @@ private struct MaintenanceItemRow: View {
     }
 
     var body: some View {
+        let daysUntilDue = item.comingUpDays(on: date, appointments: appointments)
+        let overdue = daysUntilDue.map { $0 < 0 } ?? false
+        let dueSoon = daysUntilDue.map { (0...5).contains($0) } ?? false
+        let highlighted = dueSoon || overdue
         HStack(alignment: .center, spacing: 10) {
             if kind != .doctorVisits {
                 Toggle(isOn: Binding(get: { completed }, set: { if $0 { recordCompletion() } })) { EmptyView() }
-                    .toggleStyle(JournalCompletionStyle(title: item.title))
+                    .toggleStyle(JournalCompletionStyle(title: item.title, overdue: overdue))
                     .disabled(completed)
             }
             Button(action: open) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(item.title)
-                        .foregroundStyle(completed && kind != .doctorVisits ? JournalPalette.paperSecondaryInk : JournalPalette.paperInk)
+                        .font(.callout.weight(highlighted ? .semibold : .regular))
+                        .strikethrough(completed && kind != .doctorVisits)
+                        .foregroundStyle(highlighted ? JournalPalette.plannerAccent : completed && kind != .doctorVisits ? JournalPalette.paperSecondaryInk : JournalPalette.paperInk)
                         .multilineTextAlignment(.leading)
+                    if kind == .doctorVisits, let appointment = appointments.first(where: { $0.itemID == item.id }) {
+                        Text("\(appointment.status(on: .now)) · \(appointment.start.formatted(date: .abbreviated, time: .shortened))")
+                            .font(.caption).foregroundStyle(JournalPalette.paperSecondaryInk)
+                    }
+                    if !isWeekly && kind != .doctorVisits && !completed {
+                        if overdue {
+                            Label("Overdue", systemImage: "clock.badge.exclamationmark")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(JournalPalette.plannerAccent)
+                        } else if let daysUntilDue, dueSoon {
+                            Text(daysUntilDue == 0 ? "Due today" : daysUntilDue == 1 ? "Due tomorrow" : "Due in \(daysUntilDue) days")
+                                .font(.caption)
+                                .foregroundStyle(JournalPalette.plannerAccent)
+                        }
+                    }
                     if !isWeekly {
                         Text(kind != .doctorVisits ? item.elapsedText(on: date) : "Last visit: \(item.elapsedText(on: date))")
                             .font(.caption).foregroundStyle(JournalPalette.paperSecondaryInk)
@@ -233,16 +264,11 @@ private struct MaintenanceItemRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Edit or view history for \(item.title)")
-            if kind == .doctorVisits {
-                Button("Record Visit", systemImage: "calendar.badge.plus", action: open)
-                    .buttonStyle(JournalActionButtonStyle())
-                    .accessibilityLabel("Record visit for \(item.title)")
-            } else {
-                Image(systemName: "chevron.right")
-                    .font(.caption2).foregroundStyle(JournalPalette.paperSecondaryInk)
-                    .accessibilityHidden(true)
-            }
+            .help("Open details and history for \(item.title)")
+            .accessibilityValue(overdue ? "Overdue" : dueSoon ? "Due within five days" : "")
+            Image(systemName: "chevron.right")
+                .font(.caption2).foregroundStyle(JournalPalette.paperSecondaryInk)
+                .accessibilityHidden(true)
         }
         .padding(.vertical, 7)
         .alert("Could Not Record Completion", isPresented: Binding(

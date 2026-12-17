@@ -11,20 +11,26 @@ struct DayTimelineGapRow: View {
             DayTimelineHourLabels(segment: segment, now: now)
             Color.clear.frame(width: 46, height: segment.height)
             VStack(alignment: .leading, spacing: 10) {
-                Text("Free until \(segment.endDate.formatted(date: .omitted, time: .shortened)) · \(DayTimelineSegment.durationLabel(segment.freeDuration(at: now)))")
-                    .font(.caption).foregroundStyle(JournalPalette.paperSecondaryInk)
-                Button {
-                    if let draft = segment.taskDraft(at: .now) { addTask(draft) }
-                } label: {
-                    Label("Add task here", systemImage: "plus")
-                        .font(.caption.weight(.medium))
-                        .padding(.vertical, 4)
-                        .foregroundStyle(JournalPalette.plannerAccent.opacity(isHovered ? 1 : 0.85))
-                        .underline(isHovered)
+                if segment.showsFreeTime(at: now) {
+                    let remaining = segment.freeDuration(at: now)
+                    let duration = DayTimelineSegment.durationLabel(remaining)
+                    Text(remaining < 3600 ? "\(duration) break" : "Free until \(segment.endDate.formatted(date: .omitted, time: .shortened)) · \(duration)")
+                        .font(.caption).foregroundStyle(JournalPalette.paperSecondaryInk)
                 }
-                .buttonStyle(.plain)
-                .disabled(segment.taskDraft(at: now) == nil)
-                .onHover { isHovered = $0 }
+                if segment.offersAddTask(at: now) {
+                    Button {
+                        if let draft = segment.taskDraft(at: .now) { addTask(draft) }
+                    } label: {
+                        Label("Add task here", systemImage: "plus")
+                            .font(.caption.weight(.medium))
+                            .padding(.vertical, 4)
+                            .foregroundStyle(JournalPalette.plannerAccent.opacity(isHovered ? 1 : 0.85))
+                            .underline(isHovered)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(segment.taskDraft(at: now) == nil)
+                    .onHover { isHovered = $0 }
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

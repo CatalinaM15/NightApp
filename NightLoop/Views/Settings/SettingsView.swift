@@ -8,6 +8,12 @@ struct SettingsView: View {
     @AppStorage("nightlyReminderEnabled") private var reminderEnabled = false
     @AppStorage("nightlyReminderHour") private var reminderHour = 21
     @AppStorage("nightlyReminderMinute") private var reminderMinute = 0
+    @AppStorage("timelineStartNotifications") private var timelineStarts = true
+    @AppStorage("timelineOverdueNotifications") private var timelineOverdue = true
+    @AppStorage("weeklyMaintenanceNotifications") private var weeklyMaintenance = true
+    @AppStorage("rightNowWidgetSyncError") private var widgetSyncError = ""
+    @AppStorage("widgetRefreshRevision") private var widgetRefreshRevision = 0
+    @AppStorage("planningNotificationSyncError") private var notificationSyncError = ""
 
     @StateObject private var calendar = CalendarSettingsViewModel()
     @State private var reminderError: String?
@@ -21,6 +27,25 @@ struct SettingsView: View {
                 Text("HomeBase remembers the panel’s size and position automatically.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+
+            Section("Planning Notifications") {
+                if !notificationSyncError.isEmpty { Text(notificationSyncError).font(.caption).foregroundStyle(.red) }
+                Toggle("Notify when timeline tasks start", isOn: $timelineStarts)
+                Toggle("Review 4 or more overdue tasks, once per day", isOn: $timelineOverdue)
+                Toggle("Saturday care check at 9 a.m.", isOn: $weeklyMaintenance)
+                Text("Weekly care includes overdue items and items due within seven days. Weekly chores and items without history are excluded.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("Open Notification Settings") { openNotificationSettings() }
+            }
+
+            Section("Desktop Widgets") {
+                Button("Refresh Widgets") { widgetRefreshRevision += 1 }
+                Text("Add Right Now, Day Timeline, Coming Due, or Today’s Cards from the HomeBase desktop widget gallery. Completion buttons open HomeBase to save changes.")
+                    .font(.caption)
+                if !widgetSyncError.isEmpty {
+                    Text(widgetSyncError).font(.caption).foregroundStyle(.red)
+                }
             }
 
             Section("Nightly Ritual Reminder") {
@@ -41,17 +66,18 @@ struct SettingsView: View {
                 Label(calendar.statusDescription, systemImage: calendar.permissionState == .fullAccess ? "checkmark.circle.fill" : "calendar")
                     .foregroundStyle(calendar.permissionState == .fullAccess ? .green : .secondary)
                 HStack {
-                    if calendar.permissionState == .notDetermined {
+                    if calendar.permissionState == .notDetermined || calendar.permissionState == .writeOnly {
                         Button("Connect Calendar") { Task { await calendar.connect() } }
                             .disabled(calendar.isRequesting)
                     } else if calendar.permissionState != .restricted {
                         Button("Open Calendar Privacy Settings") { calendar.openPrivacySettings() }
                     }
-                    Button("Check Again") { calendar.refresh() }
+                    Button("Check Again") { calendar.checkAgain() }
+                        .disabled(calendar.isRequesting)
                 }
                 if let error = calendar.errorMessage { Text(error).font(.caption).foregroundStyle(.red) }
                 if calendar.permissionState == .fullAccess {
-                    DisclosureGroup("Choose Calendars for Daily Planning") {
+                    DisclosureGroup("Choose Calendars for Today and Tomorrow") {
                         CalendarSelectionView(calendars: calendar.calendars, selection: Binding(
                             get: { CalendarSelection(storedValue: storedCalendarSelection) },
                             set: { storedCalendarSelection = $0.storedValue }
@@ -64,6 +90,7 @@ struct SettingsView: View {
         .padding(12)
         .frame(width: 500, height: 430)
         .task { calendar.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: .calendarAccessDidChange)) { _ in calendar.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in calendar.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in calendar.refresh() }
         .onChange(of: reminderEnabled) { _, enabled in updateReminder(enabled: enabled) }

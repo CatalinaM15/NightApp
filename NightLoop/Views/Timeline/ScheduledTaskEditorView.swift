@@ -1,10 +1,20 @@
+import EventKit
 import SwiftUI
 
 struct ScheduledTaskEditorView: View {
+    private let saveToCalendar: ((ScheduledTaskDraft, Bool, String, EKEventStore) throws -> Void)?
+    @State private var addToCalendar = false
+    @State private var calendarID = ""
+    @State private var calendars: [EKCalendar] = []
+    @State private var eventStore = EKEventStore()
+    @State private var loadingCalendars = false
     let heading: String
     let save: (ScheduledTaskDraft, ScheduledTaskEditScope) throws -> Void
     let delete: ((ScheduledTaskEditScope) throws -> Void)?
     let isRecurring: Bool
+    private var saveAllDay: ((String, String, Date) throws -> Void)?
+    private var editingAllDay: Bool
+    @State private var allDay: Bool
     @Environment(\.dismiss) private var dismiss
     @State private var draft: ScheduledTaskDraft
     @State private var durationText: String
@@ -15,12 +25,20 @@ struct ScheduledTaskEditorView: View {
     @State private var pendingDraft: ScheduledTaskDraft?
     @State private var repeatChoice: Int
 
-    init(on date: Date, task: ScheduledTask? = nil, initialDraft: ScheduledTaskDraft? = nil, isRecurring: Bool = false, save: @escaping (ScheduledTaskDraft, ScheduledTaskEditScope) throws -> Void, delete: ((ScheduledTaskEditScope) throws -> Void)? = nil) {
-        heading = task == nil ? "New Task" : "Edit Task"
+    init(on date: Date, task: ScheduledTask? = nil, initialDraft: ScheduledTaskDraft? = nil, isRecurring: Bool = false, allDayTask: AllDayTask? = nil, saveAllDay: ((String, String, Date) throws -> Void)? = nil, saveToCalendar: ((ScheduledTaskDraft, Bool, String, EKEventStore) throws -> Void)? = nil, save: @escaping (ScheduledTaskDraft, ScheduledTaskEditScope) throws -> Void, delete: ((ScheduledTaskEditScope) throws -> Void)? = nil) {
+        heading = task == nil && allDayTask == nil ? "New Task" : "Edit Task"
+        self.saveToCalendar = saveToCalendar
+        self.saveAllDay = saveAllDay
+        editingAllDay = allDayTask != nil
+        _allDay = State(initialValue: allDayTask != nil)
         self.save = save
         self.delete = delete
         self.isRecurring = isRecurring
-        let initial = initialDraft ?? task.map(ScheduledTaskDraft.init(task:)) ?? ScheduledTaskDraft(on: date)
+        var initial = initialDraft ?? task.map(ScheduledTaskDraft.init(task:)) ?? ScheduledTaskDraft(on: date)
+        if let allDayTask {
+            initial.title = allDayTask.title
+            initial.iconName = allDayTask.iconName
+        }
         _repeatChoice = State(initialValue: [0, 31, 127].contains(initial.repeatWeekdaysMask) ? initial.repeatWeekdaysMask : -1)
         _draft = State(initialValue: initial)
         _durationText = State(initialValue: String(initial.durationMinutes))
@@ -35,10 +53,14 @@ struct ScheduledTaskEditorView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     PlannerTextField(title: "Task title", prompt: "What would you like to do?", text: $draft.title)
+                    if saveAllDay != nil {
+                        Toggle("All day", isOn: $allDay)
+                    }
                     HStack(alignment: .top, spacing: 12) {
                         PlannerDatePickerField(title: "Date", components: .date, date: $draft.startDate)
-                        PlannerTimePickerField(date: $draft.startDate, isValid: $isTimeValid)
+                        if !allDay { PlannerTimePickerField(date: $draft.startDate, isValid: $isTimeValid) }
                     }
+                    if !allDay {
                     PlannerTextField(title: "Duration · minutes", prompt: "30", text: $durationText)
                     HStack(spacing: 8) {
                         ForEach([15, 30, 45, 60, 120], id: \.self) { minutes in
@@ -87,6 +109,25 @@ struct ScheduledTaskEditorView: View {
                         }
                         if draft.repeatWeekdaysMask == 0 { Text("Choose at least one day.").font(.caption) }
                     }
+                    }
+                    if saveToCalendar != nil {
+                        Toggle("Add to Calendar", isOn: $addToCalendar)
+                        if addToCalendar && isRecurring {
+                            Text("Only this occurrence moves to Calendar. The other occurrences stay in HomeBase.")
+                                .font(.caption).foregroundStyle(JournalPalette.paperSecondaryInk)
+                        }
+                        if addToCalendar {
+                            Picker("Calendar", selection: $calendarID) {
+                                Text("Choose a calendar").tag("")
+                                ForEach(calendars, id: \.calendarIdentifier) { calendar in
+                                    Text("\(calendar.title) · \(calendar.source.title)").tag(calendar.calendarIdentifier)
+                                }
+                            }
+                            if loadingCalendars { ProgressView().controlSize(.small) }
+                            Text("Saved as a calendar event and shown in the timeline. Changes stay in sync; editing follows your calendar lock settings.")
+                                .font(.caption).foregroundStyle(JournalPalette.paperSecondaryInk)
+                        }
+                    }
                     Text("Choose an icon").font(.subheadline.weight(.semibold))
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 10) {
                         ForEach(ScheduledTaskIcon.allCases) { icon in
@@ -131,7 +172,7 @@ struct ScheduledTaskEditorView: View {
                             } else {
                                 Button("Delete Task", role: .destructive) { performDelete(.occurrence) }
                             }
-                        } message: { Text("This removes the task and its completion status.") }
+                        } message: { Text(editingAllDay ? "This removes the all-day task." : "This removes the task and its completion status.") }
                 }
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
@@ -142,7 +183,7 @@ struct ScheduledTaskEditorView: View {
                         Button("Just this occurrence") { persist(.occurrence) }
                         Button("This and future occurrences") { persist(.future) }
                     } message: { Text("Repeat-day changes apply only to this and future occurrences.") }
-                    .disabled((repeatChoice == -1 && draft.repeatWeekdaysMask == 0) || !isTimeValid || draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled((addToCalendar && (loadingCalendars || !calendars.contains { $0.calendarIdentifier == calendarID })) || (!allDay && ((repeatChoice == -1 && draft.repeatWeekdaysMask == 0) || !isTimeValid)) || draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
         .padding(24)
@@ -150,10 +191,39 @@ struct ScheduledTaskEditorView: View {
         .foregroundStyle(JournalPalette.paperInk)
         .background(JournalPalette.plannerSheet)
         .tint(JournalPalette.plannerAccent)
+        .task(id: addToCalendar) {
+            guard addToCalendar else { return }
+            loadingCalendars = true
+            defer { loadingCalendars = false }
+            do {
+                let service = CalendarSyncService(eventStore: eventStore)
+                if service.permissionState != .fullAccess {
+                    guard try await service.requestFullAccess() else { throw CalendarSyncError.accessUnavailable }
+                }
+                calendars = service.availableCalendars().filter(\.allowsContentModifications)
+                if calendars.isEmpty { errorMessage = "No writable calendars are available." }
+            } catch { errorMessage = error.localizedDescription }
+        }
     }
 
     private func performSave() {
         do {
+            if addToCalendar, let saveToCalendar {
+                var updated = draft
+                if allDay { updated.repeatWeekdaysMask = 0 }
+                else {
+                    guard let minutes = Int(durationText.trimmingCharacters(in: .whitespaces)) else { throw ScheduledTaskError.invalidDuration }
+                    updated.durationMinutes = minutes
+                }
+                try saveToCalendar(updated.validated(), allDay, calendarID, eventStore)
+                dismiss()
+                return
+            }
+            if allDay, let saveAllDay {
+                try saveAllDay(draft.title, draft.iconName, draft.startDate)
+                dismiss()
+                return
+            }
             var updated = draft
             guard let minutes = Int(durationText.trimmingCharacters(in: .whitespaces)) else { throw ScheduledTaskError.invalidDuration }
             updated.durationMinutes = minutes

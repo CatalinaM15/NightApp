@@ -107,6 +107,25 @@ enum MaintenanceStore {
         return record
     }
 
+    @discardableResult
+    static func recordVisit(_ item: MaintenanceItem, on date: Date, confirming appointment: DoctorAppointment?,
+                            now: Date = .now, calendar: Calendar = .autoupdatingCurrent,
+                            in context: ModelContext) throws -> MaintenanceRecord {
+        guard item.kind == MaintenanceKind.doctorVisits.rawValue,
+              appointment == nil || appointment?.itemID == item.id else { throw MaintenanceStoreError.invalidSchedule }
+        let day = try validatedDate(date, now: now, calendar: calendar)
+        guard !item.isRecorded(on: day, calendar: calendar) else { throw MaintenanceStoreError.duplicateDate }
+        let record = MaintenanceRecord(date: day, item: item)
+        try context.transaction {
+            context.insert(record)
+            if let appointment, calendar.startOfDay(for: date) >= calendar.startOfDay(for: appointment.start) {
+                context.delete(appointment)
+            }
+            try context.save()
+        }
+        return record
+    }
+
     static func updateDate(
         _ record: MaintenanceRecord, to date: Date, now: Date = .now,
         calendar: Calendar = .autoupdatingCurrent, in context: ModelContext

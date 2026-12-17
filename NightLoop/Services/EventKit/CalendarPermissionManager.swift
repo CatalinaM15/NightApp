@@ -30,6 +30,16 @@ final class CalendarPermissionManager {
     }
 
     func requestFullAccess() async throws -> Bool {
-        try await eventStore.requestFullAccessToEvents()
+        let granted = try await eventStore.requestFullAccessToEvents()
+        if granted {
+            eventStore.reset()
+            eventStore.refreshSourcesIfNecessary()
+        }
+        NotificationCenter.default.post(name: .calendarAccessDidChange, object: nil)
+        return granted
     }
+}
+
+extension Notification.Name {
+    static let calendarAccessDidChange = Notification.Name("HomeBase.calendarAccessDidChange")
 }

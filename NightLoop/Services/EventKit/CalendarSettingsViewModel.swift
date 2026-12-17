@@ -10,17 +10,20 @@ final class CalendarSettingsViewModel: ObservableObject {
     @Published private(set) var calendars: [EKCalendar] = []
     @Published var errorMessage: String?
 
-    private let permissionManager: CalendarPermissionManager
+    private let source: any CalendarEventSource
 
-    init(eventStore: EKEventStore = EKEventStore()) {
-        let manager = CalendarPermissionManager(eventStore: eventStore)
-        permissionManager = manager
-        permissionState = manager.state
+    convenience init(eventStore: EKEventStore = EKEventStore()) {
+        self.init(source: CalendarSyncService(eventStore: eventStore))
+    }
+
+    init(source: any CalendarEventSource) {
+        self.source = source
+        permissionState = source.permissionState
     }
 
     var statusDescription: String {
         switch permissionState {
-        case .fullAccess: "Connected — daily and weekly events can be read."
+        case .fullAccess: "Connected — events are visible. Unlock calendars to edit their times."
         case .notDetermined: "Not connected."
         case .denied: "Access is disabled in System Settings."
         case .restricted: "Calendar access is restricted on this Mac."
@@ -30,20 +33,26 @@ final class CalendarSettingsViewModel: ObservableObject {
     }
 
     func refresh() {
-        permissionState = permissionManager.state
-        calendars = CalendarSyncService(eventStore: permissionManager.eventStore).availableCalendars()
+        source.refreshAccess()
+        permissionState = source.permissionState
+        calendars = permissionState == .fullAccess ? source.availableCalendars() : []
         if permissionState == .fullAccess { errorMessage = nil }
+    }
+
+    func checkAgain() {
+        refresh()
+        NotificationCenter.default.post(name: .calendarAccessDidChange, object: nil)
     }
 
     func connect() async {
         isRequesting = true
         defer { isRequesting = false }
         do {
-            _ = try await permissionManager.requestFullAccess()
+            _ = try await source.requestFullAccess()
             refresh()
             errorMessage = nil
         } catch {
-            permissionState = permissionManager.state
+            refresh()
             errorMessage = error.localizedDescription
         }
     }

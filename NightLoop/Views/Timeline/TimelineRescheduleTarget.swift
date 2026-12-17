@@ -2,6 +2,8 @@ import SwiftUI
 
 struct TimelineRescheduleTarget: ViewModifier {
     let source: ScheduledTaskOccurrence?
+    var allDaySource: AllDayTask? = nil
+    var calendarSource: NightLoopCalendarEvent? = nil
     let token: UUID
     let segment: DayTimelineSegment
     let date: Date
@@ -14,13 +16,15 @@ struct TimelineRescheduleTarget: ViewModifier {
         content
             .contentShape(Rectangle())
             .onGeometryChange(for: Double.self) { Double($0.size.height) } action: { height = $0 }
-            .onDrop(of: [.text], delegate: TimelineTaskDropDelegate(source: source, token: token, segment: segment,
+            .onDrop(of: [.text], delegate: TimelineTaskDropDelegate(source: source, allDaySource: allDaySource, calendarSource: calendarSource, token: token, segment: segment,
                 height: height, date: date, proposal: $proposal, accept: accept))
             .overlay(alignment: .topTrailing) {
-                if let proposal, proposal.targetID == segment.id, let source {
+                if let proposal, proposal.targetID == segment.id, source != nil || allDaySource != nil || calendarSource != nil {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Move to \(proposal.startDate.formatted(date: .omitted, time: .shortened))–\(proposal.startDate.addingTimeInterval(Double(source.draft.durationMinutes) * 60).formatted(date: .omitted, time: .shortened))")
-                        let conflicts = ScheduledTaskRescheduling.conflicts(for: source, startingAt: proposal.startDate, items: items)
+                        let duration = calendarSource.map(\.timelineDragDuration) ?? Double(allDaySource == nil ? source?.draft.durationMinutes ?? 30 : 30) * 60
+                        let end = proposal.startDate.addingTimeInterval(duration)
+                        Text("\(allDaySource == nil && calendarSource?.isAllDay != true ? "Move" : "Schedule") to \(proposal.startDate.formatted(date: .omitted, time: .shortened))–\(end.formatted(date: .omitted, time: .shortened))")
+                        let conflicts = items.filter { (source == nil || $0.occurrenceID != source?.id) && $0.id != calendarSource?.id && $0.startDate < end && $0.endDate > proposal.startDate }
                         if !conflicts.isEmpty {
                             Text("Coincide con: \(conflicts.map(\.title).joined(separator: ", "))")
                                 .font(.caption2)
