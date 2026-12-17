@@ -3,8 +3,10 @@ import SwiftUI
 
 struct ExperimentCalendarView: View {
     let routine: Routine
+    var showsTitle = true
     @Query private var periods: [ExperimentPeriod]
     @State private var selectedDay: Date?
+    @ScaledMetric(relativeTo: .caption) private var dayHeight = 26.0
 
     private var calendar: Calendar { .autoupdatingCurrent }
     private var start: Date {
@@ -15,19 +17,25 @@ struct ExperimentCalendarView: View {
         (calendar.component(.weekday, from: start) + 5) % 7
     }
     private var weekCount: Int { (leadingDays + duration + 6) / 7 }
+    private var end: Date { calendar.date(byAdding: .day, value: duration - 1, to: start) ?? start }
 
     var body: some View {
         VStack(alignment: .center, spacing: 8) {
-            Text(routine.title)
-                .font(.subheadline.weight(.semibold))
-                .multilineTextAlignment(.center)
-                .foregroundStyle(JournalPalette.plannerAccent)
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(16), spacing: 2), count: 7), alignment: .leading, spacing: 2) {
+            if showsTitle {
+                Text(routine.title)
+                    .font(.subheadline.bold())
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(JournalPalette.plannerAccent)
+            }
+            Text(start..<end, format: .interval.month(.abbreviated).day())
+                .font(.caption)
+                .foregroundStyle(JournalPalette.paperSecondaryInk)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3), count: 7), spacing: 3) {
                 ForEach(0..<7, id: \.self) { weekday in
-                    Text(["L", "M", "X", "J", "V", "S", "D"][weekday])
-                        .font(.system(size: 9, weight: .medium))
-                        .foregroundStyle(JournalPalette.plannerAccent.opacity(0.6))
-                        .frame(width: 16, height: 16)
+                    Text(calendar.veryShortStandaloneWeekdaySymbols[(weekday + 1) % 7])
+                        .font(.caption)
+                        .foregroundStyle(JournalPalette.paperSecondaryInk)
+                        .frame(maxWidth: .infinity)
                         .accessibilityHidden(true)
                 }
                 ForEach(0..<(weekCount * 7), id: \.self) { cell in
@@ -36,15 +44,14 @@ struct ExperimentCalendarView: View {
                        let day = calendar.date(byAdding: .day, value: offset, to: start) {
                         dayButton(day)
                     } else {
-                        Color.clear.frame(width: 16, height: 16)
+                        Color.clear.frame(height: dayHeight)
                             .accessibilityHidden(true)
                     }
                 }
             }
-            .frame(width: 124, alignment: .leading)
+            .frame(maxWidth: 350)
         }
         .frame(maxWidth: .infinity, alignment: .top)
-        .padding(.vertical, 8)
         .sheet(isPresented: Binding(get: { selectedDay != nil }, set: { if !$0 { selectedDay = nil } })) {
             if let selectedDay {
                 ExperimentDayEditorView(routine: routine, date: selectedDay)
@@ -59,25 +66,23 @@ struct ExperimentCalendarView: View {
         let recordStatus = future ? "Upcoming" : recorded ? "Recorded" : "No record"
         let status = today ? "Today · \(recordStatus)" : recordStatus
         return Button { selectedDay = day } label: {
-            RoundedRectangle(cornerRadius: 3)
-                .fill(recorded ? JournalPalette.plannerAccent : (future ? Color.white : Color.black).opacity(0.05))
-                .overlay {
-                    Text(day.formatted(.dateTime.day()))
-                        .font(.system(size: 9, weight: .regular, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(recorded ? JournalPalette.timePickerCream : JournalPalette.plannerAccent.opacity(today ? 1 : 0.8))
-                        .offset(y: today ? -1 : 0)
+            Text(day.formatted(.dateTime.day()))
+                .font(.caption.weight(recorded || today ? .bold : .regular))
+                .monospacedDigit()
+                .foregroundStyle(recorded ? JournalPalette.timePickerCream : JournalPalette.paperInk)
+                .frame(maxWidth: .infinity)
+                .frame(height: dayHeight)
+                .background {
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(recorded ? JournalPalette.plannerAccent : JournalPalette.paperRule.opacity(future ? 0.06 : 0.20))
                 }
-                .overlay(alignment: .bottom) {
+                .overlay {
                     if today {
-                        Circle()
-                            .fill(recorded ? JournalPalette.timePickerCream : JournalPalette.plannerAccent)
-                            .frame(width: 2, height: 2)
-                            .padding(.bottom, 1)
-                            .accessibilityHidden(true)
+                        RoundedRectangle(cornerRadius: 6)
+                            .strokeBorder(recorded ? JournalPalette.timePickerCream : JournalPalette.plannerAccent, lineWidth: 1.5)
                     }
                 }
-                .frame(width: 16, height: 16)
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .disabled(future)

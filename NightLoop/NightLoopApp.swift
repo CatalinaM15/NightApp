@@ -48,15 +48,33 @@ struct NightLoopApp: App {
             let plan = try HabitExchange.decodePlan(Data(contentsOf: url))
             let confirm = NSAlert()
             confirm.messageText = "Import \(plan.habits.count) habits from LifePlanner?"
-            confirm.informativeText = "Kept habits go to Daily; new ones go to \(HabitExchange.trialRoutineTitle). No step or history is deleted. Week \(plan.from) – \(plan.to)."
+            confirm.informativeText = "Choose a Daily period for each habit you're keeping. Trial habits go to \(HabitExchange.trialRoutineTitle). Week \(plan.from) – \(plan.to)."
             confirm.addButton(withTitle: "Import")
             confirm.addButton(withTitle: "Cancel")
             guard confirm.runModal() == .alertFirstButtonReturn else { return }
-            let summary = try HabitExchange.importPlan(plan, in: modelContainer.mainContext)
+            var dailyPeriods: [String: DailyCarePeriod] = [:]
+            for habit in plan.habits where habit.kind == .maintain {
+                guard let period = chooseDailyPeriod(for: habit) else { return }
+                dailyPeriods[habit.id] = period
+            }
+            let summary = try HabitExchange.importPlan(plan, dailyPeriods: dailyPeriods, in: modelContainer.mainContext)
             show("Habit plan imported", "\(summary.linked) linked to existing steps, \(summary.created) created, \(summary.moved) moved.")
         } catch {
             show("Could not import the habit plan", error.localizedDescription)
         }
+    }
+
+    private func chooseDailyPeriod(for habit: HabitPlanFile.Habit) -> DailyCarePeriod? {
+        let alert = NSAlert()
+        let periods = DailyCarePeriod.allCases
+        alert.messageText = habit.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        alert.informativeText = "When should this habit appear in Daily?"
+        for period in periods {
+            alert.addButton(withTitle: period.title)
+        }
+        alert.addButton(withTitle: "Cancel Import").keyEquivalent = "\u{1b}"
+        let index = alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+        return periods.indices.contains(index) ? periods[index] : nil
     }
 
     private func exportHabitWeek() {

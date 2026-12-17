@@ -84,6 +84,7 @@ enum HabitExchange {
     @discardableResult
     static func importPlan(
         _ plan: HabitPlanFile,
+        dailyPeriods: [String: DailyCarePeriod] = [:],
         on date: Date = .now,
         calendar: Calendar = .autoupdatingCurrent,
         defaults: UserDefaults = .standard,
@@ -131,7 +132,12 @@ enum HabitExchange {
                 let mask = weekdayMask(habit.weekdays)
                 if let schedule = schedules.first(where: { $0.stepID == step.id }) { schedule.weekdaysMask = mask }
                 else { context.insert(DailyStepSchedule(stepID: step.id, draft: DailyStepScheduleDraft(weekdaysMask: mask))) }
-                if !groups.contains(where: { $0.stepID == step.id }) { context.insert(DailyCareStepGroup(stepID: step.id, period: .night)) }
+                let period = dailyPeriods[habit.id]
+                if let group = groups.first(where: { $0.stepID == step.id }) {
+                    if let period { group.period = period.rawValue }
+                } else {
+                    context.insert(DailyCareStepGroup(stepID: step.id, period: period ?? .night))
+                }
             }
             let entry = link ?? HabitPlanLink(stepID: step.id, habitID: habit.id)
             if link == nil { context.insert(entry); links.append(entry) }

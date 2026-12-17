@@ -36,10 +36,12 @@ struct HabitExchangeTests {
         let existing = NightRoutineStep(title: "skincare de manana ", order: 50, routine: daily)
         context.insert(existing)
         context.insert(NightRoutineStepCompletion(date: date(10), step: existing))
+        context.insert(DailyCareStepGroup(stepID: existing.id, period: .night))
         try context.save()
 
         let plan = try HabitExchange.decodePlan(Data(Self.planFixture.utf8))
-        let summary = try HabitExchange.importPlan(plan, on: date(14), defaults: defaults, in: context)
+        let summary = try HabitExchange.importPlan(plan, dailyPeriods: ["habit-skin": .morning, "habit-walk": .afternoon],
+                                                   on: date(14), defaults: defaults, in: context)
 
         #expect(summary == HabitPlanImportSummary(linked: 1, created: 2, moved: 0))
         let links = try context.fetch(FetchDescriptor<HabitPlanLink>())
@@ -51,6 +53,10 @@ struct HabitExchangeTests {
         let night = try #require(links.first { $0.habitID == "habit-night" })
         #expect(night.trialDays == 21)
         let walk = try #require(links.first { $0.habitID == "habit-walk" })
+        let groups = try context.fetch(FetchDescriptor<DailyCareStepGroup>())
+        #expect(groups.first { $0.stepID == existing.id }?.period == DailyCarePeriod.morning.rawValue)
+        #expect(groups.first { $0.stepID == walk.stepID }?.period == DailyCarePeriod.afternoon.rawValue)
+        #expect(!groups.contains { $0.stepID == night.stepID })
         let schedules = try context.fetch(FetchDescriptor<DailyStepSchedule>())
         #expect(schedules.first { $0.stepID == walk.stepID }?.weekdaysMask
             == RoutineWeekday.monday.bit | RoutineWeekday.wednesday.bit | RoutineWeekday.friday.bit)
@@ -69,12 +75,15 @@ struct HabitExchangeTests {
         context.insert(NightRoutineStepCompletion(date: date(15), step: step))
         try context.save()
         plan.habits[2].kind = .maintain
-        let summary = try HabitExchange.importPlan(plan, on: date(21), defaults: defaults, in: context)
+        let summary = try HabitExchange.importPlan(plan, dailyPeriods: ["habit-night": .morning],
+                                                   on: date(21), defaults: defaults, in: context)
 
         #expect(summary.moved == 1)
         #expect(step.routine?.id == daily.id)
         #expect(step.completions.count == 1)
         #expect(link.trialDays == nil)
+        let groups = try context.fetch(FetchDescriptor<DailyCareStepGroup>())
+        #expect(groups.first { $0.stepID == step.id }?.period == DailyCarePeriod.morning.rawValue)
         #expect(try context.fetchCount(FetchDescriptor<NightRoutineStep>()) == stepCount)
     }
 
