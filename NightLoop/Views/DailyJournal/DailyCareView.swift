@@ -214,36 +214,38 @@ struct DailyCareView: View {
             .labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.red)
             .help("Ayer quedó abierto")
             .popover(isPresented: $showsOpenDay, arrowEdge: .bottom) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Ayer quedó abierto").font(.headline)
-                    Button("Revisar ayer") { showsOpenDay = false; review(day) }
-                    Button("Dejar sin registro") { showsOpenDay = false; dismissedOpenDay = CivilDay(date: day).key }
-                        .buttonStyle(.borderless)
-                }
-                .padding(14)
+                let steps = orderedSteps.filter { DailyStepSchedule.includes($0.id, on: day, in: schedules) }
+                OpenDayCard(day: day, done: steps.filter { stepIsComplete($0, on: day) }.count, total: steps.count,
+                            review: { showsOpenDay = false; review(day) },
+                            leave: { showsOpenDay = false; dismissedOpenDay = CivilDay(date: day).key })
             }
     }
 
     /// Small, like "Add step": closing means "what I didn't check, I didn't do".
     @ViewBuilder private var closeDayControl: some View {
+        // Same columns as a step row: a 28-pt icon slot, then the text where step titles start.
         Group {
             if let closed = DayClosingStore.closed(date, in: closedDays) {
                 HStack(spacing: 8) {
+                    moonSlot
                     Text("Día cerrado · \(closed.closedAt.formatted(date: .omitted, time: .shortened))")
-                    if hoversClosed {
-                        Button("Reabrir") { setClosed(false) }.buttonStyle(.borderless).underline()
-                    }
+                    if hoversClosed { Button("Reabrir") { setClosed(false) }.buttonStyle(.borderless).underline() }
                 }
                 .onHover { hoversClosed = $0 }
             } else {
-                Button("Cerrar día", systemImage: "moon") { setClosed(true) }
-                    .buttonStyle(.borderless)
-                    .help("Lo que no marcaste cuenta como no hecho")
+                Button { setClosed(true) } label: {
+                    HStack(spacing: 8) { moonSlot; Text("Cerrar día") }.contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Lo que no marcaste cuenta como no hecho")
             }
         }
         .font(.callout)
         .foregroundStyle(JournalPalette.plannerAccent)
-        .padding(.top, 4)
+    }
+
+    private var moonSlot: some View {
+        Image(systemName: "moon").font(.system(size: 16)).frame(width: 28, height: 28).accessibilityHidden(true)
     }
 
     private func setClosed(_ closed: Bool) {
@@ -286,11 +288,11 @@ struct DailyCareView: View {
         }
     }
 
-    private func stepIsComplete(_ step: NightRoutineStep) -> Bool {
+    private func stepIsComplete(_ step: NightRoutineStep, on day: Date? = nil) -> Bool {
         if let category = DailyStepActivityLink.category(for: step, in: activityLinks) {
-            return selection(for: category)?.completedAt != nil
+            return selection(for: category, on: day)?.completedAt != nil
         }
-        return RoutineGroupCompletionStore.isComplete(step, on: date)
+        return RoutineGroupCompletionStore.isComplete(step, on: day ?? date)
     }
 
     @ViewBuilder private func stepRow(_ step: NightRoutineStep, in routine: Routine) -> some View {
@@ -342,8 +344,8 @@ struct DailyCareView: View {
         }
     }
 
-    private func selection(for category: RotatingCardCategory) -> SlotSelectionHistory? {
-        history.first { $0.category == category.rawValue && Calendar.autoupdatingCurrent.isDate($0.date, inSameDayAs: date) }
+    private func selection(for category: RotatingCardCategory, on day: Date? = nil) -> SlotSelectionHistory? {
+        history.first { $0.category == category.rawValue && Calendar.autoupdatingCurrent.isDate($0.date, inSameDayAs: day ?? date) }
     }
 
     private func activityRow(_ category: RotatingCardCategory, title: String? = nil) -> some View {
