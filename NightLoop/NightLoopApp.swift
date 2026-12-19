@@ -80,6 +80,16 @@ struct NightLoopApp: App {
     private func exportHabitWeek() {
         do {
             let log = try HabitExchange.exportLog(in: modelContainer.mainContext)
+            let open = DayClosingStore.openDays(from: log.from, to: log.to, today: .now, closed: Set(log.closedDays ?? []))
+            if !open.isEmpty {
+                let names = open.compactMap { HabitExchange.date($0)?.formatted(.dateTime.weekday(.abbreviated).day()) }
+                let alert = NSAlert()
+                alert.messageText = open.count == 1 ? "1 día sigue abierto" : "\(open.count) días siguen abiertos"
+                alert.informativeText = "\(names.joined(separator: ", ")). En LifePlanner llegarán como \"sin registro\", no como no hechos."
+                alert.addButton(withTitle: "Exportar")
+                alert.addButton(withTitle: "Cancelar")
+                guard alert.runModal() == .alertFirstButtonReturn else { return }
+            }
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             let data = try encoder.encode(log)

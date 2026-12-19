@@ -5,8 +5,8 @@ import SwiftUI
 struct SettingsView: View {
     @AppStorage("floatsAboveOtherWindows") private var floatsAboveOtherWindows = true
     @AppStorage("joinsAllSpaces") private var joinsAllSpaces = false
-    @AppStorage("nightlyReminderEnabled") private var reminderEnabled = false
-    @AppStorage("nightlyReminderHour") private var reminderHour = 21
+    @AppStorage("nightlyReminderEnabled") private var reminderEnabled = true
+    @AppStorage("nightlyReminderHour") private var reminderHour = 20
     @AppStorage("nightlyReminderMinute") private var reminderMinute = 0
     @AppStorage("timelineStartNotifications") private var timelineStarts = true
     @AppStorage("timelineOverdueNotifications") private var timelineOverdue = true
@@ -114,20 +114,18 @@ struct SettingsView: View {
             },
             set: { date in
                 let components = Calendar.current.dateComponents([.hour, .minute], from: date)
-                reminderHour = components.hour ?? 21
+                reminderHour = components.hour ?? 20
                 reminderMinute = components.minute ?? 0
             }
         )
     }
 
     private func updateReminder(enabled: Bool) {
-        let time = NightlyReminderTime(hour: reminderHour, minute: reminderMinute)
         Task {
             do {
+                // Scheduling happens in RootView, which knows the closed days; here only ask permission.
                 if enabled {
-                    try await NightlyReminderScheduler.shared.enable(at: time)
-                } else {
-                    await NightlyReminderScheduler.shared.disable()
+                    guard try await NightlyReminderScheduler.shared.requestPermissionIfNeeded() else { throw NightlyReminderError.permissionDenied }
                 }
             } catch {
                 reminderEnabled = false

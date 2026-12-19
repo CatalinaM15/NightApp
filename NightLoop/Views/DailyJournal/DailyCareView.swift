@@ -12,8 +12,15 @@ struct DailyCareView: View {
     @Query private var history: [SlotSelectionHistory]
     @Query private var choreOrders: [WeeklyChoreOrder]
     @Query private var maintenance: [MaintenanceItem]
+    @Query private var closedDays: [ClosedDay]
     let date: Date
     @ObservedObject var undoCoordinator: CompletionUndoCoordinator
+    /// Showing an earlier, still open day: only its checklist can change.
+    var isReviewing = false
+    var review: (Date?) -> Void = { _ in }
+    @AppStorage("dismissedOpenDay") private var dismissedOpenDay = ""
+    @State private var showsOpenDay = false
+    @State private var hoversClosed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isExpanded = false
     @State private var expandedPeriods: Set<DailyCarePeriod> = []
@@ -58,6 +65,7 @@ struct DailyCareView: View {
                             DisclosureGroup(isExpanded: periodExpansion(period)) {
                                 VStack(alignment: .leading, spacing: 6) {
                                     ForEach(steps) { step in stepRow(step, in: routine) }
+                                    if period == .night { closeDayControl }
                                 }
                                 .padding(.top, 6)
                             } label: {
@@ -81,6 +89,7 @@ struct DailyCareView: View {
                             .disclosureGroupStyle(DailyDisclosureStyle(headerHeight: 32))
                         }
                     }
+                    if !visiblePeriods.contains(.night) { closeDayControl } // never without a way to close
                 } else {
                     Button("Set Up Daily") {
                         do {
@@ -89,7 +98,7 @@ struct DailyCareView: View {
                         } catch { errorMessage = error.localizedDescription }
                     }
                 }
-                if !unplacedCategories.isEmpty || !chores.isEmpty {
+                if !isReviewing && (!unplacedCategories.isEmpty || !chores.isEmpty) {
                     Divider()
                     Text("For today").font(.subheadline.weight(.semibold))
                     ForEach(unplacedCategories) { category in activityRow(category) }
@@ -106,6 +115,14 @@ struct DailyCareView: View {
         } label: {
             HStack {
                 Label("Daily", systemImage: "heart.text.square").font(JournalTypography.sectionTitle)
+                if isReviewing {
+                    Text(date.formatted(.dateTime.weekday(.wide).day()).capitalized)
+                        .font(.caption.weight(.semibold)).foregroundStyle(JournalPalette.plannerAccent)
+                    Button("Volver a hoy") { review(nil) }
+                        .buttonStyle(.borderless).font(.caption).foregroundStyle(JournalPalette.plannerAccent)
+                } else if let yesterday = openYesterday {
+                    openDayIcon(yesterday)
+                }
                 Spacer()
                 if !visibleSteps.isEmpty {
                     JournalProgressBar(value: Double(completedCount) / Double(visibleSteps.count))
@@ -130,6 +147,7 @@ struct DailyCareView: View {
         .journalCard()
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: completedCount)
         .task(id: CivilDay(date: date).key) {
+            if isReviewing { isExpanded = true }
             let today = Calendar.autoupdatingCurrent.isDateInToday(date)
             currentPeriod = today ? DailyCarePeriod.current(at: .now) : nil
             expandedPeriods = today ? Set([DailyCarePeriod.current(at: .now)]) : Set(DailyCarePeriod.allCases)
@@ -138,6 +156,7 @@ struct DailyCareView: View {
             currentPeriod = Calendar.autoupdatingCurrent.isDateInToday(date) ? DailyCarePeriod.current(at: now) : nil
         }
         .task(id: resolutionID) {
+            guard !isReviewing else { return } // never create cards for a past day
             do {
                 if let routine { try RoutineStore.ensureDailyExercise(routine, on: date, in: modelContext) }
                 for category in linkedCategories {
@@ -177,6 +196,56 @@ struct DailyCareView: View {
         )) {
             Button("OK", role: .cancel) {}
         } message: { Text(errorMessage ?? "Please try again.") }
+    }
+
+    private var openYesterday: Date? {
+        guard let day = DayClosingStore.openYesterday(now: date, closed: Set(closedDays.map(\.dayKey))),
+              CivilDay(date: day).key != dismissedOpenDay else { return nil }
+        return day
+    }
+
+    private func openDayIcon(_ day: Date) -> some View {
+        Button("Ayer quedó abierto", systemImage: "exclamationmark.circle.fill") { showsOpenDay = true }
+            .labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.red)
+            .help("Ayer quedó abierto")
+            .popover(isPresented: $showsOpenDay, arrowEdge: .bottom) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Ayer quedó abierto").font(.headline)
+                    Button("Revisar ayer") { showsOpenDay = false; review(day) }
+                    Button("Dejar sin registro") { showsOpenDay = false; dismissedOpenDay = CivilDay(date: day).key }
+                        .buttonStyle(.borderless)
+                }
+                .padding(14)
+            }
+    }
+
+    /// Small, like "Add step": closing means "what I didn't check, I didn't do".
+    @ViewBuilder private var closeDayControl: some View {
+        Group {
+            if let closed = DayClosingStore.closed(date, in: closedDays) {
+                HStack(spacing: 8) {
+                    Text("Día cerrado · \(closed.closedAt.formatted(date: .omitted, time: .shortened))")
+                    if hoversClosed {
+                        Button("Reabrir") { setClosed(false) }.buttonStyle(.borderless).underline()
+                    }
+                }
+                .onHover { hoversClosed = $0 }
+            } else {
+                Button("Cerrar día", systemImage: "moon") { setClosed(true) }
+                    .buttonStyle(.borderless)
+                    .help("Lo que no marcaste cuenta como no hecho")
+            }
+        }
+        .font(.callout)
+        .foregroundStyle(JournalPalette.plannerAccent)
+        .padding(.top, 4)
+    }
+
+    private func setClosed(_ closed: Bool) {
+        do {
+            if closed { try DayClosingStore.close(date, in: modelContext) }
+            else { try DayClosingStore.reopen(date, in: modelContext) }
+        } catch { errorMessage = error.localizedDescription }
     }
 
     private func periodExpansion(_ period: DailyCarePeriod) -> Binding<Bool> {

@@ -10,8 +10,10 @@ struct RootView: View {
     @Environment(\.openSettings) private var openSettings
     @AppStorage("floatsAboveOtherWindows") private var floatsAboveOtherWindows = true
     @AppStorage("joinsAllSpaces") private var joinsAllSpaces = false
-    @AppStorage("nightlyReminderEnabled") private var reminderEnabled = false
-    @AppStorage("nightlyReminderHour") private var reminderHour = 21
+    @AppStorage("nightlyReminderEnabled") private var reminderEnabled = true
+    @AppStorage("nightlyReminderHour") private var reminderHour = 20
+    @Query private var closedDays: [ClosedDay]
+    @State private var dailyReviewDate: Date?
     @AppStorage("nightlyReminderMinute") private var reminderMinute = 0
     @StateObject private var dayCoordinator = JournalDayCoordinator()
     @StateObject private var undoCoordinator = CompletionUndoCoordinator()
@@ -123,6 +125,7 @@ struct RootView: View {
         .sheet(isPresented: $showsExperimentHistory) {
             ExperimentHistoryView()
         }
+        .onChange(of: CivilDay(date: dayCoordinator.visibleDate).key) { dailyReviewDate = nil } // reviewing never outlives the day
         .task(id: reminderSyncID) {
             let manager = CalendarPermissionManager(eventStore: EKEventStore())
             let reminders = ReminderInboxService()
@@ -137,7 +140,8 @@ struct RootView: View {
             calendarConnectionRevision += 1
             await NightlyReminderScheduler.shared.synchronize(
                 isEnabled: reminderEnabled,
-                time: NightlyReminderTime(hour: reminderHour, minute: reminderMinute)
+                time: NightlyReminderTime(hour: reminderHour, minute: reminderMinute),
+                closedDays: Set(closedDays.map(\.dayKey))
             )
         }
         .sheet(isPresented: $permissionSetup.showsCalendars) {
@@ -186,7 +190,8 @@ struct RootView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 WeeklyGlanceStrip(referenceDate: planningDate)
-                DailyCareView(date: dayCoordinator.visibleDate, undoCoordinator: undoCoordinator)
+                DailyCareView(date: dailyReviewDate ?? dayCoordinator.visibleDate, undoCoordinator: undoCoordinator,
+                              isReviewing: dailyReviewDate != nil) { dailyReviewDate = $0 }
                 calendarCard
                 JournalSection(title: planningTomorrow ? "Tomorrow's Cards" : "Today's Cards", systemImage: "sparkles") {
                     RoutineListView(
@@ -321,8 +326,9 @@ struct RootView: View {
 
     private var reviewTransition: AnyTransition { .opacity }
 
+    // Closing a day or a new day reschedules, so a closed evening never rings.
     private var reminderSyncID: String {
-        "\(reminderEnabled)-\(reminderHour)-\(reminderMinute)"
+        "\(reminderEnabled)-\(reminderHour)-\(reminderMinute)-\(CivilDay(date: dayCoordinator.visibleDate).key)-\(closedDays.map(\.dayKey).sorted().joined())"
     }
 }
 

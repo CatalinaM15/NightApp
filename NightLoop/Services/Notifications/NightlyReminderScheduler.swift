@@ -13,6 +13,17 @@ struct NightlyReminderTime: Equatable {
     var dateComponents: DateComponents {
         DateComponents(hour: hour, minute: minute)
     }
+
+    /// One evening per upcoming day, skipping days already closed: a repeating trigger can't check that when it fires.
+    func upcoming(from now: Date, closed: Set<String>, days: Int = 7, calendar: Calendar = .autoupdatingCurrent) -> [(key: String, fireDate: Date)] {
+        let today = calendar.startOfDay(for: now)
+        return (0..<days).compactMap { offset in
+            guard let day = calendar.date(byAdding: .day, value: offset, to: today),
+                  let fire = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day), fire > now else { return nil }
+            let key = CivilDay(date: day, calendar: calendar).key
+            return closed.contains(key) ? nil : (key, fire)
+        }
+    }
 }
 
 enum NightlyReminderError: LocalizedError {
@@ -43,40 +54,37 @@ actor NightlyReminderScheduler {
         }
     }
 
-    func enable(at time: NightlyReminderTime) async throws {
+    func enable(at time: NightlyReminderTime, closedDays: Set<String> = []) async throws {
         guard try await requestPermissionIfNeeded() else { throw NightlyReminderError.permissionDenied }
-        try await schedule(at: time)
+        try await schedule(at: time, closedDays: closedDays)
     }
 
-    func synchronize(isEnabled: Bool, time: NightlyReminderTime) async {
+    func synchronize(isEnabled: Bool, time: NightlyReminderTime, closedDays: Set<String> = []) async {
         if isEnabled {
-            try? await enable(at: time)
+            try? await enable(at: time, closedDays: closedDays)
         } else {
-            disable()
+            await disable()
         }
     }
 
-    func disable() {
-        center.removePendingNotificationRequests(withIdentifiers: [Self.identifier])
-        center.removeDeliveredNotifications(withIdentifiers: [Self.identifier])
+    func disable() async {
+        let ids = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(Self.identifier) }
+        center.removePendingNotificationRequests(withIdentifiers: ids)
     }
 
-    private func schedule(at time: NightlyReminderTime) async throws {
-        center.removePendingNotificationRequests(withIdentifiers: [Self.identifier])
-
-        let content = UNMutableNotificationContent()
-        content.title = "A quiet moment for HomeBase"
-        content.body = "Review tomorrow, close your loops, and settle the evening."
-        content.sound = .default
-
-        let trigger = UNCalendarNotificationTrigger(
-            dateMatching: time.dateComponents,
-            repeats: true
-        )
-        try await center.add(UNNotificationRequest(
-            identifier: Self.identifier,
-            content: content,
-            trigger: trigger
-        ))
+    private func schedule(at time: NightlyReminderTime, closedDays: Set<String>) async throws {
+        await disable()
+        let calendar = Calendar.autoupdatingCurrent
+        for evening in time.upcoming(from: .now, closed: closedDays, calendar: calendar) {
+            let content = UNMutableNotificationContent()
+            content.title = "Cierra tu día"
+            content.body = "Marca tus hábitos en Daily y pulsa Cerrar día."
+            content.sound = .default
+            let trigger = UNCalendarNotificationTrigger(
+                dateMatching: calendar.dateComponents([.year, .month, .day, .hour, .minute], from: evening.fireDate),
+                repeats: false
+            )
+            try await center.add(UNNotificationRequest(identifier: "\(Self.identifier).\(evening.key)", content: content, trigger: trigger))
+        }
     }
 }

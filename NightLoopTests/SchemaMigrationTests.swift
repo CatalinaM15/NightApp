@@ -59,6 +59,26 @@ struct SchemaMigrationTests {
         #expect(try migrated.mainContext.fetch(FetchDescriptor<HabitPlanLink>()).first?.habitID == "habit-skin")
     }
 
+    @Test func versionNineteenKeepsHabitLinksAndStoresClosedDays() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appending(path: "Closed.store")
+        do {
+            let schema = Schema(versionedSchema: NightLoopSchemaV18.self)
+            let container = try ModelContainer(for: schema, configurations: ModelConfiguration("Closed", schema: schema, url: url, cloudKitDatabase: .none))
+            container.mainContext.insert(HabitPlanLink(stepID: UUID(), habitID: "habit-walk"))
+            try container.mainContext.save()
+        }
+        let schema = Schema(versionedSchema: NightLoopSchemaV19.self)
+        let migrated = try ModelContainer(for: schema, migrationPlan: NightLoopMigrationPlan.self,
+            configurations: ModelConfiguration("Closed", schema: schema, url: url, cloudKitDatabase: .none))
+        #expect(try migrated.mainContext.fetch(FetchDescriptor<HabitPlanLink>()).first?.habitID == "habit-walk")
+        migrated.mainContext.insert(ClosedDay(dayKey: "2026-12-17", closedAt: .now))
+        try migrated.mainContext.save()
+        #expect(try migrated.mainContext.fetch(FetchDescriptor<ClosedDay>()).count == 1)
+    }
+
     @Test func versionTenPreservesChoresAndSavesOrderAcrossReopening() throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

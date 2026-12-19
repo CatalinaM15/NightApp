@@ -37,6 +37,8 @@ struct HabitLogFile: Codable, Equatable {
     /// Every habit this file speaks for; a habit listed here with no day was not checked in the range.
     var habits: [String]
     var days: [Day]
+    /// Days she closed in Daily. A day in the range but not listed here is "no data", never "missed".
+    var closedDays: [String]?
 }
 
 struct HabitPlanImportSummary: Equatable {
@@ -197,8 +199,9 @@ enum HabitExchange {
                 if key >= from && key <= to { days.insert(.init(habitId: link.habitID, date: key)) }
             }
         }
+        let closed = try context.fetch(FetchDescriptor<ClosedDay>()).map(\.dayKey).filter { $0 >= from && $0 <= to }
         return HabitLogFile(from: from, to: to, habits: habits.sorted(),
-                            days: days.sorted { ($0.habitId, $0.date) < ($1.habitId, $1.date) })
+                            days: days.sorted { ($0.habitId, $0.date) < ($1.habitId, $1.date) }, closedDays: closed.sorted())
     }
 
     private static func makeTrialRoutine(firstStep: String, on date: Date, in context: ModelContext) throws -> Routine {
@@ -226,9 +229,9 @@ enum HabitExchange {
             .compare(b.trimmingCharacters(in: .whitespacesAndNewlines), options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
     }
 
-    private static func date(_ key: String) -> Date? {
+    static func date(_ key: String, calendar: Calendar = .autoupdatingCurrent) -> Date? {
         let parts = key.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3, key.count == 10 else { return nil }
-        return Calendar.autoupdatingCurrent.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+        return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
     }
 }
