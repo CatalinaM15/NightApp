@@ -54,6 +54,16 @@ struct DailyCareView: View {
     var body: some View {
         DisclosureGroup(isExpanded: $isExpanded) {
             VStack(alignment: .leading, spacing: 6) {
+                if isReviewing {
+                    // A thin line under the title, so the header keeps its width.
+                    HStack(spacing: 6) {
+                        Text("Revisando \(date.formatted(.dateTime.weekday(.wide).day().locale(Locale(identifier: "es"))))")
+                        Text("·")
+                        Button("Volver a hoy") { review(nil) }.buttonStyle(.borderless)
+                    }
+                    .font(.callout).fontWeight(.regular).lineLimit(1)
+                    .foregroundStyle(JournalPalette.plannerAccent)
+                }
                 if let routine {
                     let visiblePeriods = DailyCarePeriod.allCases.filter { period in
                         visibleSteps.contains { DailyCareStepGroup.period(for: $0.id, in: groups) == period }
@@ -71,7 +81,7 @@ struct DailyCareView: View {
                             } label: {
                                 HStack(spacing: 8) {
                                     Text(period.title).font(.subheadline.weight(.semibold))
-                                    if period == currentPeriod {
+                                    if period == currentPeriod && Calendar.autoupdatingCurrent.isDateInToday(date) {
                                         Text("Now").font(.caption2.weight(.semibold))
                                             .padding(.horizontal, 6).padding(.vertical, 2)
                                             .background(JournalPalette.paperRule.opacity(0.25), in: Capsule())
@@ -115,12 +125,7 @@ struct DailyCareView: View {
         } label: {
             HStack {
                 Label("Daily", systemImage: "heart.text.square").font(JournalTypography.sectionTitle)
-                if isReviewing {
-                    Text(date.formatted(.dateTime.weekday(.wide).day()).capitalized)
-                        .font(.caption.weight(.semibold)).foregroundStyle(JournalPalette.plannerAccent)
-                    Button("Volver a hoy") { review(nil) }
-                        .buttonStyle(.borderless).font(.caption).foregroundStyle(JournalPalette.plannerAccent)
-                } else if let yesterday = openYesterday {
+                if !isReviewing, let yesterday = openYesterday {
                     openDayIcon(yesterday)
                 }
                 Spacer()
