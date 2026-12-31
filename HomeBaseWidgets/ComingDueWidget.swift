@@ -6,7 +6,7 @@ struct ComingDueWidget: Widget {
         StaticConfiguration(kind: "HomeBase.ComingDue", provider: RightNowProvider()) { entry in
             ComingDueWidgetView(entry: entry)
                 .containerBackground(JournalPalette.plannerCream, for: .widget)
-                .widgetURL(HomeBaseWidgetLink.page("chores", date: entry.date))
+                .widgetURL(HomeBaseWidgetLink.page("personalMaintenance", date: entry.date))
         }
         .configurationDisplayName("Coming Due")
         .description("Care and maintenance due soon or overdue.")

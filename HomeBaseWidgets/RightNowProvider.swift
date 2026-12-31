@@ -11,7 +11,7 @@ struct RightNowProvider: TimelineProvider {
         snapshot.cards = [WidgetCard(id: "bodyCare", title: "Skincare", iconName: "sparkles", completed: 0, total: 1, selectionID: nil),
             WidgetCard(id: "exercise", title: "Walk", iconName: "figure.walk", completed: 1, total: 1, selectionID: nil),
             WidgetCard(id: "hobby", title: "Reading", iconName: "book", completed: 0, total: 1, selectionID: nil)]
-        snapshot.careItems = [WidgetCareItem(id: UUID(), title: "Change filter", kind: "chores", iconName: "house", dueDate: now.addingTimeInterval(-172800)),
+        snapshot.careItems = [WidgetCareItem(id: UUID(), title: "Replace toothbrush", kind: "personalMaintenance", iconName: "person.crop.circle", dueDate: now.addingTimeInterval(-172800)),
             WidgetCareItem(id: UUID(), title: "Haircut", kind: "personalMaintenance", iconName: "person.crop.circle", dueDate: now.addingTimeInterval(259200))]
         return RightNowEntry(date: now, state: snapshot.state(at: now), snapshot: snapshot)
     }

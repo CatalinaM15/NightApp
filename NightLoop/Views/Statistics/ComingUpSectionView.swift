@@ -34,7 +34,7 @@ struct ComingUpSectionView: View {
 
             if isExpanded {
                 VStack(alignment: .leading, spacing: 18) {
-                    ForEach(MaintenanceKind.allCases) { kind in
+                    ForEach(MaintenanceKind.visible) { kind in
                         let entries = items.filter { $0.kind == kind.rawValue }
                         if !entries.isEmpty {
                             VStack(alignment: .leading, spacing: 6) {

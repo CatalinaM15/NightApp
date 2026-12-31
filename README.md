@@ -22,7 +22,7 @@ Drag a NightApp task onto a time in the Day timeline to reschedule it. The propo
 
 ### Daily
 
-- The first row is the fixed minimum day: Medicine and Skincare (left half morning, right half night), Prep, Exercise, and Water (eight glasses; right-click to remove one). Habits that leave their trial move to the second row and count. Chores stay on the House Chores page. Timeline tasks named "despertar" or "dormir" (or "wake up" / "sleep") mark the start and end of the day and never count as pending. Exercise checks itself when "Ejercicio" is completed in the Reminders list "Hábitos diarios" (KMomentum writes it).
+- The first row is the fixed minimum day: Medicine and Skincare (left half morning, right half night), Prep, Exercise, and Water (eight glasses; right-click to remove one). Habits that leave their trial move to the second row and count. Chores live in Family Base. Timeline tasks named "despertar" or "dormir" (or "wake up" / "sleep") mark the start and end of the day and never count as pending. Exercise checks itself when "Ejercicio" is completed in the Reminders list "Hábitos diarios" (KMomentum writes it).
 
 An expandable checklist organized into **Morning, Afternoon, and Night**.
 
@@ -30,10 +30,9 @@ An expandable checklist organized into **Morning, Afternoon, and Night**.
 - Add optional weekday variations beneath a step’s title.
 - Use Edit Daily → Schedule & details to manage a habit’s days, weekday notes, and reference items together. Notes stay beneath the habit’s name in Daily. For reference items, paste one item per line, reorder items, and choose their weekdays. Click a habit’s name to open its reference list; these items have no checkboxes and do not change completion statistics.
 - Keep Exercise linked to the selected activity in Today’s Cards, with one shared completion state. Move the fixed Exercise step between groups or reorder it.
-- See Body Care and Hobby selections plus today’s weekly chores alongside your routine.
-- Complete chores on the House Chores page.
+- See Body Care and Hobby selections alongside your routine.
+- Chores live in Family Base. HomeBase hides its old House Chores page and keeps the saved data.
 - Personal Maintenance has its own page for monthly, quarterly, semiannual, and yearly tasks, with batch input, editing, and completion controls. It does not add weekly tasks to Daily.
-- Drag chores within a weekday on the House Chores page to set their order. Use the pencil beside a chore to edit it without deleting its history.
 
 ### All-day tasks
 
@@ -69,14 +68,13 @@ Choose Body Care, Exercise, and Hobby activities, assign weekday defaults, and t
 
 Choose an existing Apple Reminders list to view, add, edit, move, and complete reminders. The compact list shows up to three rows before scrolling. Previous local notes remain available for copying into Inbox.
 
-### House Chores and Doctor Visits
+### Doctor Visits
 
-Open these pages using the house and stethoscope buttons beside Statistics.
+Open this page using the stethoscope button beside Statistics.
 
-- **Chores:** a weekday schedule, followed by Monthly, Every 3 Months, Every 6 Months, and Yearly sections.
-- **Doctor visits:** the same longer frequency sections, without weekly scheduling.
-- Record completions or visits, enter past dates, review history, and correct recorded dates.
-- See how long it has been since the latest completion or visit.
+- Monthly, Every 3 Months, Every 6 Months, and Yearly sections.
+- Record visits, enter past dates, review history, and correct recorded dates.
+- See how long it has been since the latest visit.
 
 ### Projects and window settings
 
@@ -96,7 +94,7 @@ The medium and large **Day Timeline** widgets share Right Now's snapshot and cal
 
 ### Coming Due and Today’s Cards widgets
 
-**Coming Due** (small/medium) lists recorded, nonweekly maintenance due within five days or overdue, sorted by due date. Due-soon titles are bold burgundy; overdue chores and personal tasks have dotted completion bubbles, while overdue doctors use bold burgundy text only. Completing a chore or personal item opens HomeBase and records completion through MaintenanceStore; doctor links open the relevant maintenance page.
+**Coming Due** (small/medium) lists recorded, nonweekly maintenance due within five days or overdue, sorted by due date. Due-soon titles are bold burgundy; overdue personal tasks have dotted completion bubbles, while overdue doctors use bold burgundy text only. Completing a personal item opens HomeBase and records completion through MaintenanceStore; doctor links open the relevant maintenance page.
 
 **Today’s Cards** (medium only) matches the app’s six cream tiles, dashed empty slots, and burgundy completion fills. Its six cards appear in one row. Activity tiles open HomeBase to complete or uncheck the selected activity through TodayCardsStore. Experiments show progress and open HomeBase for their checklist. Yesterday’s snapshots cannot complete today’s cards. New days without refreshed card data ask you to open HomeBase.
 
@@ -108,35 +106,14 @@ Settings has separate switches for timeline task starts, an overdue-task check, 
 
 - Unfinished timeline tasks notify at their start, including recurring tasks and individual rescheduling changes.
 - Four or more unfinished tasks whose end times have passed trigger a review alert, at most once per local calendar day. HomeBase checks on opening, waking, data saves, and once per minute while running.
-- Saturdays at 9 a.m. local time, one care summary lists overdue items and items due within seven days across chores, personal maintenance, and doctors. Weekly chores and entries without recorded history are excluded; empty summaries are skipped.
+- Saturdays at 9 a.m. local time, one care summary lists overdue items and items due within seven days across personal maintenance and doctors. Entries without recorded history are excluded; empty summaries are skipped.
 - Clicking a timeline alert opens the relevant day. A care summary opens the maintenance category of its first listed item.
 
 Alerts are scheduled locally, with the next 48 task starts within 28 days and the next four Saturday summaries queued ahead. Reopen HomeBase to replenish the queue after a long absence. Notification permission and macOS Focus settings control delivery.
 
 ## Batch entry
 
-In **Add Chore** or **Add Doctor**, enable **Batch add**. Use day or frequency headings, then one entry per line. The preview shows each assignment before the batch is saved.
-
-```text
-Monday:
-Laundry
-Change bedding
-
-Tuesday:
-Clean bathroom
-
-Monthly:
-Clean oven
-
-Every 3 Months:
-Clean windows
-
-Every 6 Months:
-Clean curtains
-
-Yearly:
-Review home maintenance
-```
+In **Add Doctor** or **Add Personal Task**, enable **Batch add**. Use frequency headings, then one entry per line. The preview shows each assignment before the batch is saved.
 
 Doctor batches start with all four supported frequency headings ready to fill in:
 
@@ -154,7 +131,7 @@ Yearly:
 Vision
 ```
 
-Blank lines are ignored. Headings apply until the next heading; entries before any heading use the form’s default frequency and day. Weekly headings are supported only for chores. An optional last-completion or last-visit date applies to every entry in that batch.
+Blank lines are ignored. Headings apply until the next heading; entries before any heading use the form’s default frequency and day. An optional last-completion or last-visit date applies to every entry in that batch.
 
 ## Project Quick Add
 

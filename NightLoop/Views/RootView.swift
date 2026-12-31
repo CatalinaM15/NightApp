@@ -87,12 +87,12 @@ struct RootView: View {
         .background { PlanningNotificationSyncView() }
         .background { RightNowWidgetSyncView() }
         .onOpenURL { url in
-            if url.scheme == "homebase", let host = url.host, host == "cards" || MaintenanceKind(rawValue: host) != nil {
+            if url.scheme == "homebase", let host = url.host, host == "cards" || MaintenanceKind.visible(host) != nil {
                 showsWeeklyStats = false
                 showsExperimentHistory = false
                 showsDayTimeline = false
                 planningTomorrow = false
-                maintenancePage = MaintenanceKind(rawValue: host)
+                maintenancePage = MaintenanceKind.visible(host)
                 do { try WidgetCompletionHandler.apply(url, in: widgetContext) }
                 catch { widgetActionError = error.localizedDescription }
                 return
@@ -115,7 +115,7 @@ struct RootView: View {
                 maintenancePage = nil
                 timelineDate = notificationDelegate.timelineDate
                 showsDayTimeline = true
-            } else if let kind = MaintenanceKind(rawValue: destination) {
+            } else if let kind = MaintenanceKind.visible(destination) {
                 maintenancePage = kind
             }
         }
@@ -309,7 +309,7 @@ struct RootView: View {
             .buttonStyle(PlannerViewSwitcherStyle(isActive: showsWeeklyStats))
             .accessibilityAddTraits(showsWeeklyStats ? .isSelected : [])
             .help("Weekly stats")
-            ForEach(MaintenanceKind.allCases) { kind in
+            ForEach(MaintenanceKind.visible) { kind in
                 Button {
                     showsWeeklyStats = false
                     maintenancePage = maintenancePage == kind ? nil : kind

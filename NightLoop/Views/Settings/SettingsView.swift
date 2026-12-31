@@ -34,7 +34,7 @@ struct SettingsView: View {
                 Toggle("Notify when timeline tasks start", isOn: $timelineStarts)
                 Toggle("Review 4 or more overdue tasks, once per day", isOn: $timelineOverdue)
                 Toggle("Saturday care check at 9 a.m.", isOn: $weeklyMaintenance)
-                Text("Weekly care includes overdue items and items due within seven days. Weekly chores and items without history are excluded.")
+                Text("Weekly care includes overdue items and items due within seven days. Items without history are excluded.")
                     .font(.caption).foregroundStyle(.secondary)
                 Button("Open Notification Settings") { openNotificationSettings() }
             }

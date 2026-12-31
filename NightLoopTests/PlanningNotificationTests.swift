@@ -74,10 +74,11 @@ struct PlanningNotificationTests {
         let items = [
             item("Dentist", kind: .doctorVisits, frequency: .monthly, last: old),
             item("Haircut", kind: .personalMaintenance, frequency: .monthly, last: old),
-            item("Filter", kind: .chores, frequency: .monthly, last: old),
+            item("Filter", kind: .personalMaintenance, frequency: .monthly, last: old),
             item("Weekly", kind: .chores, frequency: .weekly, last: old),
-            item("No history", kind: .chores, frequency: .monthly, last: nil),
-            item("Not yet", kind: .chores, frequency: .yearly, last: date(1))
+            item("Archived chore", kind: .chores, frequency: .monthly, last: old),
+            item("No history", kind: .personalMaintenance, frequency: .monthly, last: nil),
+            item("Not yet", kind: .personalMaintenance, frequency: .yearly, last: date(1))
         ]
         let alerts = PlanningNotificationPlan.maintenance(items: items, now: date(5), calendar: calendar)
         let first = alerts.first!

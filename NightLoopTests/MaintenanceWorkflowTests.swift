@@ -75,15 +75,18 @@ struct MaintenanceWorkflowTests {
         let today = day(25)
         let overdue = try MaintenanceStore.create(title: "Dentist", kind: .doctorVisits, frequency: .monthly,
             lastDate: date(2026, 10, 20), now: today, calendar: calendar, in: context)
-        let dueToday = try MaintenanceStore.create(title: "Oven", kind: .chores, frequency: .monthly,
+        let dueToday = try MaintenanceStore.create(title: "Oven", kind: .personalMaintenance, frequency: .monthly,
             lastDate: date(2026, 10, 25), now: today, calendar: calendar, in: context)
         let soon = try MaintenanceStore.create(title: "Haircut", kind: .personalMaintenance, frequency: .quarterly,
             lastDate: date(2026, 8, 30), now: today, calendar: calendar, in: context)
-        let later = try MaintenanceStore.create(title: "Later", kind: .chores, frequency: .monthly,
+        let later = try MaintenanceStore.create(title: "Later", kind: .personalMaintenance, frequency: .monthly,
             lastDate: day(1), now: today, calendar: calendar, in: context)
         let weekly = try MaintenanceStore.create(title: "Weekly", kind: .chores, frequency: .weekly, weekday: 0,
             lastDate: day(1), now: today, calendar: calendar, in: context)
-        let undated = try MaintenanceStore.create(title: "No history", kind: .chores, frequency: .yearly, in: context)
+        let undated = try MaintenanceStore.create(title: "No history", kind: .personalMaintenance, frequency: .yearly, in: context)
+        let archived = try MaintenanceStore.create(title: "Archived chore", kind: .chores, frequency: .monthly,
+            lastDate: date(2026, 10, 25), now: today, calendar: calendar, in: context)
+        #expect(MaintenanceItem.comingUp(from: [archived], on: today, calendar: calendar).isEmpty)
         #expect(MaintenanceItem.comingUp(from: [soon, undated, weekly, later, dueToday, overdue], on: today, calendar: calendar).map(\.id)
             == [overdue.id, dueToday.id, soon.id])
         #expect(MaintenanceItem.comingUp(from: [weekly, undated, later], on: today, calendar: calendar).isEmpty)

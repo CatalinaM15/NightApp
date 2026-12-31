@@ -40,7 +40,7 @@ enum PlanningNotificationPlan {
         for _ in 0..<4 {
             guard let saturday = calendar.nextDate(after: after, matching: DateComponents(hour: 9, minute: 0, second: 0, weekday: 7), matchingPolicy: .nextTime) else { break }
             let due = items.filter {
-                $0.frequency != MaintenanceFrequency.weekly.rawValue && ($0.daysUntilDue(on: saturday, calendar: calendar).map { $0 <= 7 } ?? false)
+                MaintenanceKind.visible($0.kind) != nil && $0.frequency != MaintenanceFrequency.weekly.rawValue && ($0.daysUntilDue(on: saturday, calendar: calendar).map { $0 <= 7 } ?? false)
             }.sorted { ($0.daysUntilDue(on: saturday, calendar: calendar) ?? 0) < ($1.daysUntilDue(on: saturday, calendar: calendar) ?? 0) }
             if let first = due.first {
                 let names = due.prefix(5).map(\.title).joined(separator: ", ")

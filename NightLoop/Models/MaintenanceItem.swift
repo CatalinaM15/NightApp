@@ -4,6 +4,10 @@ import SwiftData
 enum MaintenanceKind: String, CaseIterable, Identifiable {
     case chores, personalMaintenance, doctorVisits
 
+    /// Chores live in Family Base now: hidden here, their data stays.
+    static let visible: [Self] = [.personalMaintenance, .doctorVisits]
+    static func visible(_ rawValue: String) -> Self? { visible.first { $0.rawValue == rawValue } }
+
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -93,7 +97,7 @@ typealias MaintenanceRecord = NightLoopSchemaV7.MaintenanceRecord
 extension MaintenanceItem {
     static func comingUp(from items: [MaintenanceItem], on date: Date, appointments: [DoctorAppointment] = [], calendar: Calendar = .autoupdatingCurrent) -> [MaintenanceItem] {
         items.compactMap { item -> (item: MaintenanceItem, days: Int)? in
-            guard MaintenanceKind(rawValue: item.kind) != nil,
+            guard MaintenanceKind.visible(item.kind) != nil,
                   MaintenanceFrequency(rawValue: item.frequency) != .weekly,
                   let days = item.comingUpDays(on: date, appointments: appointments, calendar: calendar), days <= 5 else { return nil }
             return (item, days)

@@ -33,7 +33,7 @@ enum RightNowSnapshotPublisher {
             activities: activities.values.sorted { $0.id < $1.id })
         snapshot.careItems = try context.fetch(FetchDescriptor<MaintenanceItem>()).compactMap { item in
             guard item.frequency != MaintenanceFrequency.weekly.rawValue,
-                  let kind = MaintenanceKind(rawValue: item.kind), let days = item.daysUntilDue(on: now, calendar: calendar),
+                  let kind = MaintenanceKind.visible(item.kind), let days = item.daysUntilDue(on: now, calendar: calendar),
                   let due = calendar.date(byAdding: .day, value: days, to: start) else { return nil }
             return WidgetCareItem(id: item.id, title: item.title, kind: item.kind, iconName: kind.iconName, dueDate: due)
         }.sorted { $0.id.uuidString < $1.id.uuidString }
