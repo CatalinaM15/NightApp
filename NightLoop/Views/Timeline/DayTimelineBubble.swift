@@ -13,7 +13,9 @@ struct DayTimelineBubble: View {
         let bubbleHeight = height ?? segment.height
         ZStack {
             JournalPalette.timelineRemaining
-            if progress >= 1 {
+            if segment.item?.dayMarker != nil {
+                JournalPalette.dayMarker
+            } else if progress >= 1 {
                 JournalPalette.plannerAccent
             } else if progress > 0 {
                 LinearGradient(stops: [
@@ -26,7 +28,7 @@ struct DayTimelineBubble: View {
             if showsIcon, let item = segment.item {
                 Image(systemName: item.iconName)
                     .font(.system(size: width < 40 ? 16 : 22, weight: .regular))
-                    .foregroundStyle(progress >= 0.5 ? JournalPalette.timePickerCream : JournalPalette.plannerAccent)
+                    .foregroundStyle(progress >= 0.5 || item.dayMarker != nil ? JournalPalette.timePickerCream : JournalPalette.plannerAccent)
             }
         }
         .frame(width: width, height: bubbleHeight)

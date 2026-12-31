@@ -9,7 +9,7 @@ struct WeeklyStatsTests {
     @Test func bodyCareAgeUsesCompletionUntilTodaysScheduledActivityIsDone() throws {
         let container = try ModelContainerFactory.makeContainer(inMemory: true)
         let context = container.mainContext
-        try TodayCardsStore.bootstrap(in: context)
+        try bootstrapTwoStepDaily(in: context)
         let calendar = testCalendar
         let today = date(2026, 9, 9, calendar: calendar)
         let monday = date(2026, 9, 7, calendar: calendar)
@@ -38,7 +38,7 @@ struct WeeklyStatsTests {
     @Test func categoryStatsUseTheCalendarsSundayThroughSaturdayWeek() throws {
         let container = try ModelContainerFactory.makeContainer(inMemory: true)
         let context = container.mainContext
-        try TodayCardsStore.bootstrap(in: context)
+        try bootstrapTwoStepDaily(in: context)
         let calendar = testCalendar
         let today = date(2026, 9, 9, calendar: calendar)
         let sunday = date(2026, 9, 6, calendar: calendar)
@@ -110,7 +110,7 @@ struct WeeklyStatsTests {
     @Test func incompleteCurrentDayDoesNotBreakExperimentStreak() throws {
         let container = try ModelContainerFactory.makeContainer(inMemory: true)
         let context = container.mainContext
-        try TodayCardsStore.bootstrap(in: context)
+        try bootstrapTwoStepDaily(in: context)
         let calendar = testCalendar
         let today = date(2026, 9, 10, calendar: calendar)
         try TodayCardsStore.createExperiment(number: 1, title: "Practice", iconName: "sparkles", steps: [RoutineStepDraft(title: "Do")], on: today, in: context)
@@ -209,4 +209,15 @@ struct WeeklyStatsTests {
     private func date(_ year: Int, _ month: Int, _ day: Int, calendar: Calendar) -> Date {
         calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 12))!
     }
+}
+
+/// A Daily with two steps, for tests that need more than the one a new install gets.
+@MainActor
+func bootstrapTwoStepDaily(in context: ModelContext) throws {
+    try TodayCardsStore.bootstrap(in: context)
+    let routines = try context.fetch(FetchDescriptor<Routine>())
+    guard let daily = TodayCardsStore.routine(forSlot: 4, in: routines), daily.steps.count == 1 else { return }
+    daily.steps[0].order = 1
+    context.insert(NightRoutineStep(title: "Second step", order: 0, routine: daily))
+    try context.save()
 }

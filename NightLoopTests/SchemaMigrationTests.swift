@@ -79,6 +79,26 @@ struct SchemaMigrationTests {
         #expect(try migrated.mainContext.fetch(FetchDescriptor<ClosedDay>()).count == 1)
     }
 
+    @Test func versionTwentyKeepsStepsAndAddsTheMinimumDay() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appending(path: "Base.store")
+        do {
+            let schema = Schema(versionedSchema: NightLoopSchemaV19.self)
+            let container = try ModelContainer(for: schema, configurations: ModelConfiguration("Base", schema: schema, url: url, cloudKitDatabase: .none))
+            container.mainContext.insert(ClosedDay(dayKey: "2026-12-17", closedAt: .now))
+            try container.mainContext.save()
+        }
+        let schema = Schema(versionedSchema: NightLoopSchemaV20.self)
+        let migrated = try ModelContainer(for: schema, migrationPlan: NightLoopMigrationPlan.self,
+            configurations: ModelConfiguration("Base", schema: schema, url: url, cloudKitDatabase: .none))
+        #expect(try migrated.mainContext.fetch(FetchDescriptor<ClosedDay>()).count == 1)
+        migrated.mainContext.insert(WaterDay(dayKey: "2026-12-17", glasses: 3))
+        try migrated.mainContext.save()
+        #expect(try migrated.mainContext.fetch(FetchDescriptor<WaterDay>()).first?.glasses == 3)
+    }
+
     @Test func versionTenPreservesChoresAndSavesOrderAcrossReopening() throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

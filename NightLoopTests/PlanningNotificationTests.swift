@@ -23,7 +23,7 @@ struct PlanningNotificationTests {
     }
 
     @Test func timelineExcludesCompletedTasksAndWaitsUntilTaskEndsForOverdue() {
-        let past = ScheduledTask(title: "Overdue", iconName: "checklist", startDate: date(4), durationMinutes: 30)
+        let past = ScheduledTask(title: "Overdue", iconName: "checklist", startDate: date(5, hour: 1), durationMinutes: 30)
         let current = ScheduledTask(title: "Current", iconName: "checklist", startDate: date(5), durationMinutes: 60)
         let next = ScheduledTask(title: "Next", iconName: "checklist", startDate: date(5, hour: 9), durationMinutes: 30)
         let done = ScheduledTask(title: "Done", iconName: "checklist", startDate: date(6), durationMinutes: 30)
@@ -34,6 +34,14 @@ struct PlanningNotificationTests {
         #expect(plan.alerts.count == 1)
         #expect(plan.alerts.first?.title == "Time for Next")
         #expect(plan.alerts.first?.timelineDate == next.startDate)
+    }
+
+    @Test func overdueIgnoresEarlierDays() {
+        let yesterday = ScheduledTask(title: "Yesterday", iconName: "checklist", startDate: date(4), durationMinutes: 30)
+        let today = ScheduledTask(title: "Today", iconName: "checklist", startDate: date(5, hour: 7), durationMinutes: 30)
+        let plan = PlanningNotificationPlan.timeline(tasks: [yesterday, today], schedules: [], records: [],
+            now: date(5, hour: 12), calendar: calendar)
+        #expect(plan.overdue.map(\.task.id) == [today.id])
     }
 
     @Test func recurringAlertsRespectCompletionSkipAndRescheduling() {

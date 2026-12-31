@@ -58,7 +58,7 @@ struct CloseHomeBaseDayIntent: AppIntent {
         let now = Date.now
         let unfinished = try PlanningShortcutService.occurrences(on: day, in: context).filter {
             let running = $0.draft.startDate <= now && $0.draft.startDate.addingTimeInterval(Double($0.draft.durationMinutes) * 60) > now
-            return !$0.isCompleted && !$0.isRecurring && !running
+            return !$0.isCompleted && !$0.isRecurring && !running && DayMarker(title: $0.draft.title) == nil
         }
         guard moveUnfinished, !unfinished.isEmpty else {
             return .result(value: try PlanningShortcutService.summary(on: day, in: context) + " \(unfinished.count) unfinished one-off tasks. Nothing moved.")

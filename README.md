@@ -10,6 +10,8 @@ A compact macOS app for daily routines, calendars, reminders, home maintenance, 
 
 Use the sun/moon button to switch between the Day timeline and the existing Night journal. Add a task with a title, start date/time, duration, and icon; click its title to edit or delete it. Tasks save locally and can be completed independently of the bubble's elapsed-time fill, by clicking the completion circle again to reopen them.
 
+Use **Complete Earlier** above the timeline to mark unfinished timed tasks and selected calendar appointments that have already ended on the displayed day as done together. The count shows how many items will change; Undo reopens only those items. Running, future, all-day, and already completed items are left as they are.
+
 The timeline updates each minute, compresses empty time, and shows timed appointments from your selected calendars at their fixed calendar times. Click an appointment’s completion circle to complete or reopen it in HomeBase. Completion is saved locally per occurrence; Checking it off does not change the calendar event or free its scheduled time. All-day events stay out of Day. Tasks work without calendar access.
 
 Choose one or several calendars from the timeline filter. Its selection is saved separately from Today/Tomorrow and Week; Settings → Calendar changes the Today/Tomorrow selection. Selecting none hides appointments without hiding tasks. Day reports unavailable selections and refreshes when calendar data changes, the app becomes active, the Mac wakes, or the time zone changes. Revoking calendar access clears cached appointments; calendar editing is locked by default.
@@ -20,6 +22,8 @@ Drag a NightApp task onto a time in the Day timeline to reschedule it. The propo
 
 ### Daily
 
+- The first row is the fixed minimum day: Medicine and Skincare (left half morning, right half night), Prep, Exercise, and Water (eight glasses; right-click to remove one). Habits that leave their trial move to the second row and count. Chores stay on the House Chores page. Timeline tasks named "despertar" or "dormir" (or "wake up" / "sleep") mark the start and end of the day and never count as pending. Exercise checks itself when "Ejercicio" is completed in the Reminders list "Hábitos diarios" (KMomentum writes it).
+
 An expandable checklist organized into **Morning, Afternoon, and Night**.
 
 - Schedule steps for every day or selected weekdays.
@@ -27,9 +31,9 @@ An expandable checklist organized into **Morning, Afternoon, and Night**.
 - Use Edit Daily → Schedule & details to manage a habit’s days, weekday notes, and reference items together. Notes stay beneath the habit’s name in Daily. For reference items, paste one item per line, reorder items, and choose their weekdays. Click a habit’s name to open its reference list; these items have no checkboxes and do not change completion statistics.
 - Keep Exercise linked to the selected activity in Today’s Cards, with one shared completion state. Move the fixed Exercise step between groups or reorder it.
 - See Body Care and Hobby selections plus today’s weekly chores alongside your routine.
-- Complete linked chores from Daily or the House Chores page; both use the same history.
+- Complete chores on the House Chores page.
 - Personal Maintenance has its own page for monthly, quarterly, semiannual, and yearly tasks, with batch input, editing, and completion controls. It does not add weekly tasks to Daily.
-- Drag chores within a weekday on the House Chores page to set their order; Daily uses the same order. Use the pencil beside a chore to edit it without deleting its history.
+- Drag chores within a weekday on the House Chores page to set their order. Use the pencil beside a chore to edit it without deleting its history.
 
 ### All-day tasks
 

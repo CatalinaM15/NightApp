@@ -16,7 +16,7 @@ struct DailyOverviewTests {
         calendar.date(from: DateComponents(year: 2026, month: 11, day: day, hour: 12))!
     }
     private func daily(in context: ModelContext) throws -> Routine {
-        try TodayCardsStore.bootstrap(in: context)
+        try bootstrapTwoStepDaily(in: context)
         return try #require(try context.fetch(FetchDescriptor<Routine>()).first { $0.cardSlot == 4 })
     }
 
@@ -376,7 +376,7 @@ struct DailyOverviewTests {
     @Test func hobbySelectionAndCompletionAreSharedWithItsCard() throws {
         let container = try ModelContainerFactory.makeContainer(inMemory: true)
         let context = container.mainContext
-        try TodayCardsStore.bootstrap(in: context)
+        try bootstrapTwoStepDaily(in: context)
         let options = try context.fetch(FetchDescriptor<CardOption>())
         let read = try #require(options.first { $0.category == "hobby" && $0.name == "Read" })
         let paint = try #require(options.first { $0.category == "hobby" && $0.name == "Paint" })
@@ -420,7 +420,7 @@ struct DailyOverviewTests {
         let container = try ModelContainer(for: schema, migrationPlan: NightLoopMigrationPlan.self,
                                          configurations: ModelConfiguration("Daily", schema: schema, url: url, cloudKitDatabase: .none))
         let context = container.mainContext
-        try TodayCardsStore.bootstrap(in: context)
+        try bootstrapTwoStepDaily(in: context)
         let routine = try #require(try context.fetch(FetchDescriptor<Routine>()).first { $0.cardSlot == 4 })
         #expect(routine.title == "Daily")
         #expect(routine.steps.first?.id == stepID)

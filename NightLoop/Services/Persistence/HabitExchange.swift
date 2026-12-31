@@ -59,7 +59,7 @@ enum HabitExchangeError: LocalizedError, Equatable {
         case .unsupportedFile: "This file is not a LifePlanner habit plan."
         case .invalidRange: "The habit plan has an invalid date range."
         case .missingDaily: "Set up Daily before importing habits."
-        case .noExperimentSlot: "All three Experiment slots are in use. Archive one to make room for Hábitos en creación."
+        case .noExperimentSlot: "All three Experiment slots are in use. Archive one to make room for Creando."
         case .noPlanImported: "Import a LifePlanner habit plan first."
         }
     }
@@ -67,7 +67,7 @@ enum HabitExchangeError: LocalizedError, Equatable {
 
 @MainActor
 enum HabitExchange {
-    static let trialRoutineTitle = "Hábitos en creación"
+    static let trialRoutineTitle = "Creando"
     static let defaultTrialDays = 30
     static let rangeFromKey = "habitPlanFrom"
     static let rangeToKey = "habitPlanTo"
@@ -102,10 +102,18 @@ enum HabitExchange {
         var summary = HabitPlanImportSummary()
         let activityLinks = try context.fetch(FetchDescriptor<DailyStepActivityLink>())
 
+        let base = try context.fetch(FetchDescriptor<DailyBaseStep>())
+        let baseIDs = Set(base.map(\.stepID))
+
         for habit in plan.habits {
             let title = habit.title.trimmingCharacters(in: .whitespacesAndNewlines)
-            // Exercise, Body Care and Hobby keep their own Daily step and card, trial or not: link it and leave its schedule alone.
-            if let activity = daily.steps.first(where: { same($0.title, title) && DailyStepActivityLink.category(for: $0, in: activityLinks) != nil }) {
+            // Activity cards and the fixed minimum day keep their own Daily step, trial or not: link it and leave its schedule alone.
+            // An existing link to a fixed step wins; otherwise its title, or another name of that fixed place.
+            let linked = links.first { $0.habitID == habit.id }?.stepID
+            let alias = base.first { DailyBaseSlot(rawValue: $0.slot)?.titles.contains { same($0, title) } == true }?.stepID
+            if let activity = daily.steps.first(where: { $0.id == linked && baseIDs.contains($0.id) })
+                ?? daily.steps.first(where: { same($0.title, title) && (baseIDs.contains($0.id) || DailyStepActivityLink.category(for: $0, in: activityLinks) != nil) })
+                ?? daily.steps.first(where: { $0.id == alias }) {
                 if let link = links.first(where: { $0.habitID == habit.id }) {
                     if link.stepID != activity.id { link.stepID = activity.id; summary.linked += 1 }
                     link.trialStartDate = nil
@@ -185,6 +193,8 @@ enum HabitExchange {
         let steps = Dictionary(try context.fetch(FetchDescriptor<NightRoutineStep>()).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let activityLinks = try context.fetch(FetchDescriptor<DailyStepActivityLink>())
         let cardDays = try context.fetch(FetchDescriptor<SlotSelectionHistory>()).filter { $0.completedAt != nil }
+        let base = try context.fetch(FetchDescriptor<DailyBaseStep>())
+        let schedules = try context.fetch(FetchDescriptor<DailyStepSchedule>())
         var habits: [String] = []
         var days = Set<HabitLogFile.Day>()
         for link in try context.fetch(FetchDescriptor<HabitPlanLink>()) {
@@ -194,8 +204,16 @@ enum HabitExchange {
             let category = step.routine?.cardSlot == 4 ? DailyStepActivityLink.category(for: step, in: activityLinks) : nil
             let dates = category.map { category in cardDays.filter { $0.category == category.rawValue }.map(\.date) }
                 ?? step.completions.map(\.date)
+            // Halves that share a name ("Medication") are one habit: done only when every scheduled half is.
+            // Differently named halves are separate habits, so the linked one counts alone.
+            let kind = base.first { $0.stepID == step.id }.flatMap { DailyBaseSlot(rawValue: $0.slot)?.kind }
+            let halves = base.filter { DailyBaseSlot(rawValue: $0.slot)?.kind == kind && $0.stepID != step.id }
+                .compactMap { steps[$0.stepID] }
+                .filter { same($0.title, step.title) }
+                .map { half in (id: half.id, days: Set(half.completions.map { CivilDay(date: $0.date, calendar: calendar).key })) }
             for date in dates {
                 let key = CivilDay(date: date, calendar: calendar).key
+                guard halves.allSatisfy({ $0.days.contains(key) || !DailyStepSchedule.includes($0.id, on: date, in: schedules, calendar: calendar) }) else { continue }
                 if key >= from && key <= to { days.insert(.init(habitId: link.habitID, date: key)) }
             }
         }

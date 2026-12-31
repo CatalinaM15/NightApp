@@ -18,14 +18,14 @@ struct DayTimelineActivityRow: View {
     }
 
     var body: some View {
-        let completed = completion?.wrappedValue == true
+        let completed = item.dayMarker == nil && completion?.wrappedValue == true
         HStack(spacing: 10) {
             if showsTrack {
                 DayTimelineHourLabels(segment: segment, now: now, showsEndTime: showsEndTime)
                 DayTimelineBubble(segment: segment, now: now)
             } else if showsInlineIcon {
                 Image(systemName: item.iconName)
-                    .font(.callout).foregroundStyle(JournalPalette.plannerAccent)
+                    .font(.callout).foregroundStyle(item.dayMarker == nil ? JournalPalette.plannerAccent : JournalPalette.dayMarker)
                     .frame(width: 18)
             }
             VStack(alignment: .leading, spacing: 5) {
@@ -52,7 +52,9 @@ struct DayTimelineActivityRow: View {
             }
             .foregroundStyle(completed ? JournalPalette.paperSecondaryInk : JournalPalette.paperInk)
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let completion {
+            if item.dayMarker != nil {
+                Color.clear.frame(width: 32, height: 36).accessibilityHidden(true)
+            } else if let completion {
                 Button { completion.wrappedValue.toggle() } label: {
                     Image(systemName: completed ? "checkmark.circle.fill" : "circle")
                         .font(.system(size: 21)).frame(width: 32, height: 36)

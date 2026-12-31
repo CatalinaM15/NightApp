@@ -1,15 +1,19 @@
+import Foundation
 import SwiftData
 
 @MainActor
 enum ModelContainerFactory {
     private static var liveContainer: ModelContainer?
+    /// The test host launches this app; nothing it does may reach the real database.
+    static let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
     static func automationContainer() throws -> ModelContainer {
         if let liveContainer { return liveContainer }
         return try makeContainer()
     }
     static func makeContainer(inMemory: Bool = false) throws -> ModelContainer {
-        let schema = Schema(versionedSchema: NightLoopSchemaV19.self)
+        let inMemory = inMemory || isTesting
+        let schema = Schema(versionedSchema: NightLoopSchemaV20.self)
         let configuration = ModelConfiguration(
             "NightLoopLocal",
             schema: schema,

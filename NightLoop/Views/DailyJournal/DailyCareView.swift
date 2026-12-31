@@ -1,3 +1,4 @@
+import EventKit
 import SwiftData
 import SwiftUI
 
@@ -10,8 +11,9 @@ struct DailyCareView: View {
     @Query private var activityLinks: [DailyStepActivityLink]
     @Query(sort: \CardOption.sortOrder) private var options: [CardOption]
     @Query private var history: [SlotSelectionHistory]
-    @Query private var choreOrders: [WeeklyChoreOrder]
-    @Query private var maintenance: [MaintenanceItem]
+    @Query private var baseSteps: [DailyBaseStep]
+    @Query private var waterDays: [WaterDay]
+    @Query private var habitLinks: [HabitPlanLink]
     @Query private var closedDays: [ClosedDay]
     let date: Date
     @ObservedObject var undoCoordinator: CompletionUndoCoordinator
@@ -20,16 +22,13 @@ struct DailyCareView: View {
     var review: (Date?) -> Void = { _ in }
     @AppStorage("dismissedOpenDay") private var dismissedOpenDay = ""
     @State private var showsOpenDay = false
+    @State private var reminderTick = 0
     @State private var hoversClosed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isExpanded = false
-    @State private var expandedPeriods: Set<DailyCarePeriod> = []
-    @State private var currentPeriod: DailyCarePeriod?
+    @State private var isExpanded = true
     @State private var selectedDetailStep: NightRoutineStep?
     @State private var showsEditor = false
     @State private var selectedCategory: RotatingCardCategory?
-    @State private var selectedChore: MaintenanceItem?
-    @State private var choreToUncheck: MaintenanceItem?
     @State private var errorMessage: String?
 
     private let linkedCategories: [RotatingCardCategory] = [.exercise, .bodyCare, .hobby]
@@ -38,22 +37,118 @@ struct DailyCareView: View {
     private var visibleSteps: [NightRoutineStep] {
         orderedSteps.filter { DailyStepSchedule.includes($0.id, on: date, in: schedules) }
     }
-    private var unplacedCategories: [RotatingCardCategory] {
-        linkedCategories.filter { category in
-            !visibleSteps.contains { DailyStepActivityLink.category(for: $0, in: activityLinks) == category }
+    /// The visible steps of one fixed place: two for medicine and skincare, one for prep and water.
+    private func baseHalves(_ kind: DailyBaseSlot.Kind, in steps: [NightRoutineStep]? = nil) -> [(slot: DailyBaseSlot, step: NightRoutineStep)] {
+        let steps = steps ?? visibleSteps
+        return DailyBaseSlot.allCases.filter { $0.kind == kind }.compactMap { slot in
+            guard let link = baseSteps.first(where: { $0.slot == slot.rawValue }),
+                  let step = steps.first(where: { $0.id == link.stepID }) else { return nil }
+            return (slot, step)
         }
     }
-    private var chores: [MaintenanceItem] { MaintenanceStore.chores(on: date, among: maintenance, orders: choreOrders) }
-    private var completedCount: Int {
-        visibleSteps.filter { stepIsComplete($0) }.count
+    private var exerciseStep: NightRoutineStep? {
+        visibleSteps.first { DailyStepActivityLink.category(for: $0, in: activityLinks) == .exercise }
     }
+    private var baseIDs: Set<UUID> {
+        Set(baseSteps.map(\.stepID)).union(exerciseStep.map { [$0.id] } ?? [])
+    }
+    /// Second row: habits that advanced from "Creando" (in Daily, no longer on trial).
+    private var advancedSteps: [NightRoutineStep] {
+        let advanced = Set(habitLinks.filter { $0.trialStartDate == nil }.map(\.stepID))
+        return visibleSteps.filter { advanced.contains($0.id) && !baseIDs.contains($0.id)
+            && DailyStepActivityLink.category(for: $0, in: activityLinks) == nil }
+    }
+    private var otherSteps: [NightRoutineStep] {
+        let shown = baseIDs.union(advancedSteps.map(\.id))
+        return visibleSteps.filter { !shown.contains($0.id) }
+    }
+    /// What the header counts: one per circle and one per remaining row.
+    private var progress: [Bool] {
+        var done = DailyBaseSlot.Kind.allCases.compactMap { kind -> Bool? in
+            let halves = baseHalves(kind)
+            return halves.isEmpty ? nil : halves.allSatisfy { stepIsComplete($0.step) }
+        }
+        done += ((exerciseStep.map { [$0] } ?? []) + advancedSteps + otherSteps).map { stepIsComplete($0) }
+        return done
+    }
+    private var pendingCount: Int { progress.filter { !$0 }.count }
+    /// The card's circles and rows by name, for the Reminders list. Medicine and skincare are two halves, so one reminder each.
+    private func reminderItems(for steps: [NightRoutineStep]) -> [DailyReminderSync.Item] {
+        var items: [DailyReminderSync.Item] = []
+        for (kind, name) in [(DailyBaseSlot.Kind.medicine, "Medicina"), (.skincare, "Skincare")] {
+            items += baseHalves(kind, in: steps).map {
+                .init(title: "\(name) \($0.slot.period == .morning ? "mañana" : "noche")", done: stepIsComplete($0.step))
+            }
+        }
+        if let prep = baseHalves(.prep, in: steps).first?.step {
+            items.append(.init(title: "Preparar mañana", done: stepIsComplete(prep)))
+        }
+        if let water = baseHalves(.water, in: steps).first?.step {
+            items.append(.init(title: "Agua", done: glasses(water), total: DailyBaseStore.waterGoal))
+        }
+        let exercise = steps.first { DailyStepActivityLink.category(for: $0, in: activityLinks) == .exercise }
+        if let exercise { items.append(.init(title: ExerciseReminderSync.title, done: stepIsComplete(exercise))) }
+        let taken = Set(baseSteps.map(\.stepID)).union(exercise.map { [$0.id] } ?? [])
+        items += steps.filter { !taken.contains($0.id) }.map { .init(title: $0.title, done: stepIsComplete($0)) }
+        return items
+    }
+    /// Once the day is closed, what tomorrow will ask for, so the phone has it without opening HomeBase.
+    private var tomorrowItems: [DailyReminderSync.Item] {
+        guard DayClosingStore.closed(date, in: closedDays) != nil,
+              let tomorrow = Calendar.autoupdatingCurrent.date(byAdding: .day, value: 1, to: date) else { return [] }
+        return reminderItems(for: orderedSteps.filter { DailyStepSchedule.includes($0.id, on: tomorrow, in: schedules) })
+    }
+    private struct ReminderState: Equatable {
+        let day: String
+        let items: [DailyReminderSync.Item]
+        let tomorrow: [DailyReminderSync.Item]
+        let tick: Int
+    }
+    private var reminderState: ReminderState {
+        .init(day: CivilDay(date: date).key, items: reminderItems(for: visibleSteps), tomorrow: tomorrowItems, tick: reminderTick)
+    }
+
+    private func syncReminders(_ state: ReminderState) {
+        guard !isReviewing else { return }
+        Task {
+            do { try await DailyReminderSync.sync(state.items, tomorrow: state.tomorrow, on: date, apply: applyReminder) }
+            catch { errorMessage = error.localizedDescription }
+        }
+    }
+
+    /// A tick or untick made on the phone, by the name the list uses.
+    private func applyReminder(_ title: String, _ done: Int) {
+        guard let routine else { return }
+        for (kind, name) in [(DailyBaseSlot.Kind.medicine, "Medicina"), (.skincare, "Skincare"), (.prep, "Preparar mañana")] {
+            for half in baseHalves(kind) {
+                let halfName = kind == .prep ? name : "\(name) \(half.slot.period == .morning ? "mañana" : "noche")"
+                if halfName == title { return setCompletion(done > 0, for: half.step, in: routine) }
+            }
+        }
+        if title == "Agua", let water = baseHalves(.water).first?.step {
+            do { try DailyBaseStore.setWater(done, step: water, in: routine, on: date, context: modelContext) }
+            catch { errorMessage = error.localizedDescription }
+            return
+        }
+        let exercise = title == ExerciseReminderSync.title ? exerciseStep : nil
+        guard let step = exercise ?? (advancedSteps + otherSteps).first(where: { $0.title == title }) else { return }
+        guard let category = DailyStepActivityLink.category(for: step, in: activityLinks) else {
+            return setCompletion(done > 0, for: step, in: routine)
+        }
+        if let selected = selection(for: category) { setActivityCompletion(done > 0, selection: selected) }
+        else if done > 0, category == .exercise {
+            do { try ExerciseReminderSync.apply([.now], in: modelContext) }
+            catch { errorMessage = error.localizedDescription }
+        }
+    }
+
     private var resolutionID: String {
-        "\(CivilDay(date: date).key)-\(options.map { "\($0.id):\($0.scheduledWeekdaysMask)" }.joined())"
+        "\(CivilDay(date: date).key)-\(orderedSteps.count)-\(options.map { "\($0.id):\($0.scheduledWeekdaysMask)" }.joined())"
     }
 
     var body: some View {
         DisclosureGroup(isExpanded: $isExpanded) {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 2) {
                 if isReviewing {
                     // A thin line under the title, so the header keeps its width.
                     HStack(spacing: 6) {
@@ -65,41 +160,9 @@ struct DailyCareView: View {
                     .foregroundStyle(JournalPalette.plannerAccent)
                 }
                 if let routine {
-                    let visiblePeriods = DailyCarePeriod.allCases.filter { period in
-                        visibleSteps.contains { DailyCareStepGroup.period(for: $0.id, in: groups) == period }
-                    }
-                    ForEach(visiblePeriods) { period in
-                        let steps = visibleSteps.filter { DailyCareStepGroup.period(for: $0.id, in: groups) == period }
-                        if !steps.isEmpty {
-                            let count = steps.filter { stepIsComplete($0) }.count
-                            DisclosureGroup(isExpanded: periodExpansion(period)) {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    ForEach(steps) { step in stepRow(step, in: routine) }
-                                    if period == .night { closeDayControl }
-                                }
-                                .padding(.top, 6)
-                            } label: {
-                                HStack(spacing: 8) {
-                                    Text(period.title).font(.subheadline.weight(.semibold))
-                                    if period == currentPeriod && Calendar.autoupdatingCurrent.isDateInToday(date) {
-                                        Text("Now").font(.caption2.weight(.semibold))
-                                            .padding(.horizontal, 6).padding(.vertical, 2)
-                                            .background(JournalPalette.paperRule.opacity(0.25), in: Capsule())
-                                    }
-                                    Spacer()
-                                    if count == steps.count {
-                                        Label("Complete", systemImage: "checkmark.circle.fill")
-                                            .foregroundStyle(JournalPalette.paperCompletion)
-                                    }
-                                }
-                                .font(.caption)
-                                .accessibilityValue("\(count) of \(steps.count) complete") // the count shows once, in the Daily header
-                            }
-                            .tint(JournalPalette.paperInk)
-                            .disclosureGroupStyle(DailyDisclosureStyle(headerHeight: 32))
-                        }
-                    }
-                    if !visiblePeriods.contains(.night) { closeDayControl } // never without a way to close
+                    habitCircles(in: routine)
+                    ForEach(otherSteps) { step in stepRow(step, in: routine) }
+                    closeDayControl
                 } else {
                     Button("Set Up Daily") {
                         do {
@@ -108,74 +171,60 @@ struct DailyCareView: View {
                         } catch { errorMessage = error.localizedDescription }
                     }
                 }
-                if !isReviewing && (!unplacedCategories.isEmpty || !chores.isEmpty) {
-                    Divider()
-                    Text("For today").font(.subheadline.weight(.semibold))
-                    ForEach(unplacedCategories) { category in activityRow(category) }
-                    if !chores.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Chores").font(.subheadline.weight(.semibold))
-                            ForEach(chores) { chore in choreRow(chore) }
-                        }
-                    }
-
-                }
             }
-            .padding(.top, 2)
+            .padding(.top, 8)
         } label: {
             HStack {
-                Label("Daily", systemImage: "heart.text.square").font(JournalTypography.sectionTitle)
+                Text("Daily").font(JournalTypography.sectionTitle)
                 if !isReviewing, let yesterday = openYesterday {
                     openDayIcon(yesterday)
                 }
                 Spacer()
-                if !visibleSteps.isEmpty {
-                    JournalProgressBar(value: Double(completedCount) / Double(visibleSteps.count))
-                        .frame(width: 64)
-                        .accessibilityLabel("Daily progress")
-                }
-                Text(!visibleSteps.isEmpty && completedCount == visibleSteps.count
-                     ? "Daily complete" : "\(completedCount) of \(visibleSteps.count) complete")
+                Text(pendingCount == 0 && !visibleSteps.isEmpty ? "Día completo" : "\(pendingCount) por hacer")
                     .font(.caption).foregroundStyle(JournalPalette.paperSecondaryInk)
             }
             .padding(.trailing, routine == nil ? 0 : 36)
             .contentShape(Rectangle())
         }
-        .disclosureGroupStyle(DailyDisclosureStyle())
+        .disclosureGroupStyle(DailyDisclosureStyle(headerHeight: 32))
         .overlay(alignment: .topTrailing) {
             if routine != nil {
-                editDailyButton.frame(height: 44)
+                editDailyButton.frame(height: 32)
             }
         }
-        .padding(16)
+        .padding(12)
         .foregroundStyle(JournalPalette.paperInk)
         .journalCard()
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: completedCount)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: pendingCount)
         .task(id: CivilDay(date: date).key) {
             if isReviewing { isExpanded = true }
-            let today = Calendar.autoupdatingCurrent.isDateInToday(date)
-            currentPeriod = today ? DailyCarePeriod.current(at: .now) : nil
-            expandedPeriods = today ? Set([DailyCarePeriod.current(at: .now)]) : Set(DailyCarePeriod.allCases)
-        }
-        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { now in
-            currentPeriod = Calendar.autoupdatingCurrent.isDateInToday(date) ? DailyCarePeriod.current(at: now) : nil
         }
         .task(id: resolutionID) {
             guard !isReviewing else { return } // never create cards for a past day
             do {
-                if let routine { try RoutineStore.ensureDailyExercise(routine, on: date, in: modelContext) }
+                if let routine {
+                    try RoutineStore.ensureDailyExercise(routine, on: date, in: modelContext)
+                    try DailyBaseStore.ensure(routine, on: date, in: modelContext)
+                }
                 for category in linkedCategories {
                     _ = try TodayCardsStore.resolveSelection(category: category, on: date, options: options, history: history, in: modelContext)
                 }
             } catch { errorMessage = error.localizedDescription }
         }
+        .task { await syncExercise() }
+        .onChange(of: reminderState, initial: true) { _, state in syncReminders(state) }
+        .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in
+            Task { await syncExercise() }
+            reminderTick += 1
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await syncExercise() }
+            reminderTick += 1
+        }
         .sheet(isPresented: $showsEditor) { editor }
         .sheet(item: $selectedDetailStep) { step in
             RoutineDetailsSheet(title: step.title, date: date,
                 items: routineDetails.first { $0.stepID == step.id }?.titles(on: date) ?? [])
-        }
-        .sheet(item: $selectedChore) { chore in
-            MaintenanceDetailView(item: chore, kind: MaintenanceKind(rawValue: chore.kind) ?? .chores, undoCoordinator: undoCoordinator)
         }
         .popover(item: $selectedCategory, arrowEdge: .bottom) { category in
             RotatingCardPicker(category: category, date: date, options: options, history: history) { option in
@@ -188,19 +237,18 @@ struct DailyCareView: View {
             .foregroundStyle(Color.primary)
             .background(.background)
         }
-        .confirmationDialog("Clear this week's completions?", isPresented: Binding(
-            get: { choreToUncheck != nil }, set: { if !$0 { choreToUncheck = nil } }
-        ), titleVisibility: .visible, presenting: choreToUncheck) { chore in
-            Button("Clear This Week", role: .destructive) { setChoreCompletion(false, chore: chore) }
-            Button("Cancel", role: .cancel) { choreToUncheck = nil }
-        } message: { chore in
-            Text("\(chore.title) has multiple dates recorded this week. Unchecking removes those dates; earlier history is kept.")
-        }
         .alert("Daily Could Not Be Updated", isPresented: Binding(
             get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
         )) {
             Button("OK", role: .cancel) {}
         } message: { Text(errorMessage ?? "Please try again.") }
+    }
+
+    private func syncExercise() async {
+        guard !ModelContainerFactory.isTesting else { return }
+        let dates = await ExerciseReminderSync.completionDates()
+        do { try ExerciseReminderSync.apply(dates, in: modelContext) }
+        catch { errorMessage = error.localizedDescription }
     }
 
     private var openYesterday: Date? {
@@ -221,31 +269,27 @@ struct DailyCareView: View {
             }
     }
 
-    /// Small, like "Add step": closing means "what I didn't check, I didn't do".
+    /// Closing means "what I didn't check, I didn't do".
     @ViewBuilder private var closeDayControl: some View {
-        // Same columns as a step row: a 28-pt icon slot, then the text where step titles start.
-        Group {
-            if let closed = DayClosingStore.closed(date, in: closedDays) {
-                HStack(spacing: 8) {
-                    moonSlot
-                    Text("Día cerrado · \(closed.closedAt.formatted(date: .omitted, time: .shortened))")
-                    if hoversClosed { Button("Reabrir") { setClosed(false) }.buttonStyle(.borderless).underline() }
-                }
-                .onHover { hoversClosed = $0 }
-            } else {
-                Button { setClosed(true) } label: {
-                    HStack(spacing: 8) { moonSlot; Text("Cerrar día") }.contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("Lo que no marcaste cuenta como no hecho")
+        if let closed = DayClosingStore.closed(date, in: closedDays) {
+            HStack(spacing: 8) {
+                Image(systemName: "moon").accessibilityHidden(true)
+                Text("Día cerrado · \(closed.closedAt.formatted(date: .omitted, time: .shortened))")
+                if hoversClosed { Button("Reabrir") { setClosed(false) }.buttonStyle(.borderless).underline() }
             }
+            .modifier(CloseDayCapsule(filled: true))
+            .onHover { hoversClosed = $0 }
+        } else {
+            Button { setClosed(true) } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "moon").accessibilityHidden(true)
+                    Text("Cerrar día")
+                }
+                .modifier(CloseDayCapsule(filled: !progress.isEmpty && pendingCount == 0))
+            }
+            .buttonStyle(.plain)
+            .help("Lo que no marcaste cuenta como no hecho")
         }
-        .font(.callout)
-        .foregroundStyle(JournalPalette.plannerAccent)
-    }
-
-    private var moonSlot: some View {
-        Image(systemName: "moon").font(.system(size: 16)).frame(width: 28, height: 28).accessibilityHidden(true)
     }
 
     private func setClosed(_ closed: Bool) {
@@ -255,11 +299,86 @@ struct DailyCareView: View {
         } catch { errorMessage = error.localizedDescription }
     }
 
-    private func periodExpansion(_ period: DailyCarePeriod) -> Binding<Bool> {
-        Binding(get: { expandedPeriods.contains(period) }, set: { expanded in
-            if expanded { expandedPeriods.insert(period) }
-            else { expandedPeriods.remove(period) }
-        })
+    private func habitCircles(in routine: Routine) -> some View {
+        // Five equal columns: the minimum day always fits on one line.
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 4, alignment: .top), count: 5)
+        return VStack(alignment: .leading, spacing: 6) {
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
+                halvesTile("Medicina", symbol: "pills", kind: .medicine, in: routine)
+                halvesTile("Skincare", symbol: "sparkles", kind: .skincare, in: routine)
+                if let prep = baseHalves(.prep).first?.step { stepTile(prep, "Prep", symbol: "text.book.closed", in: routine) }
+                if let exerciseStep { exerciseTile(exerciseStep) }
+                if let water = baseHalves(.water).first?.step { waterTile(water, in: routine) }
+            }
+            if !advancedSteps.isEmpty {
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
+                    ForEach(advancedSteps) { step in stepTile(step, step.title, symbol: "leaf", in: routine) }
+                }
+                .padding(.top, 4)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func stepTile(_ step: NightRoutineStep, _ title: String, symbol: String, in routine: Routine) -> some View {
+        let done = stepIsComplete(step)
+        return DailyHabitTile(title: title, symbol: symbol, progress: done ? 1 : 0) {
+            setCompletion(!done, for: step, in: routine)
+        }
+    }
+
+    /// Left half is the morning, right half the night. A click marks what is due; when both are done it clears them.
+    @ViewBuilder private func halvesTile(_ title: String, symbol: String, kind: DailyBaseSlot.Kind, in routine: Routine) -> some View {
+        let halves = baseHalves(kind)
+        if !halves.isEmpty {
+            let pending = halves.filter { !stepIsComplete($0.step) }
+            let morningDone = !pending.contains { $0.slot.period == .morning }
+            DailyHabitTile(title: title, symbol: symbol,
+                           detail: pending.count == 1 && halves.count == 2 ? (morningDone ? "falta noche" : "falta mañana") : "",
+                           progress: Double(halves.count - pending.count) / Double(halves.count),
+                           start: .degrees(morningDone ? 90 : -90)) {
+                if pending.isEmpty { halves.forEach { setCompletion(false, for: $0.step, in: routine) } }
+                else {
+                    let night = DailyCarePeriod.current(at: .now) == .night
+                    let due = pending.first { ($0.slot.period == .night) == night } ?? pending[0]
+                    setCompletion(true, for: due.step, in: routine)
+                }
+            }
+            .contextMenu {
+                ForEach(halves, id: \.slot) { half in
+                    Toggle(half.slot.period.title, isOn: Binding(get: { stepIsComplete(half.step) },
+                                                                set: { setCompletion($0, for: half.step, in: routine) }))
+                }
+            }
+        }
+    }
+
+    private func exerciseTile(_ step: NightRoutineStep) -> some View {
+        let selected = selection(for: .exercise)
+        let done = selected?.completedAt != nil
+        return DailyHabitTile(title: "Ejercicio", symbol: "dumbbell", progress: done ? 1 : 0) {
+            if let selected { setActivityCompletion(!done, selection: selected) }
+            else { selectedCategory = .exercise }
+        }
+        .contextMenu { Button("Elegir actividad…") { selectedCategory = .exercise } }
+    }
+
+    private func glasses(_ step: NightRoutineStep) -> Int {
+        let stored = waterDays.first { $0.dayKey == CivilDay(date: date).key }?.glasses ?? 0
+        return stepIsComplete(step) ? DailyBaseStore.waterGoal : min(stored, DailyBaseStore.waterGoal - 1)
+    }
+
+    private func waterTile(_ step: NightRoutineStep, in routine: Routine) -> some View {
+        let goal = DailyBaseStore.waterGoal
+        let glasses = glasses(step)
+        func set(_ count: Int) {
+            do { try DailyBaseStore.setWater(count, step: step, in: routine, on: date, context: modelContext) }
+            catch { errorMessage = error.localizedDescription }
+        }
+        return DailyHabitTile(title: "Agua", symbol: "drop", detail: "\(glasses) de \(goal)",
+                              progress: Double(glasses) / Double(goal)) { set(glasses + 1) }
+            .contextMenu { Button("Quitar un vaso") { set(glasses - 1) }.disabled(glasses == 0) }
+            .accessibilityAction(named: "Quitar un vaso") { set(glasses - 1) }
     }
 
     private var editDailyButton: some View {
@@ -373,41 +492,6 @@ struct DailyCareView: View {
         .accessibilityLabel("\(title ?? category.title), \(selected?.optionName ?? "choose activity")")
     }
 
-    private func choreRow(_ chore: MaintenanceItem) -> some View {
-        let completed = chore.isRecordedThisWeek(on: date)
-        return Toggle(isOn: Binding(
-            get: { chore.isRecordedThisWeek(on: date) },
-            set: { completed in
-                let range = Calendar.autoupdatingCurrent.weekRange(containing: date)
-                let count = chore.records.filter { record in range.map { $0.contains(record.date) } ?? false }.count
-                if !completed && count > 1 { choreToUncheck = chore }
-                else { setChoreCompletion(completed, chore: chore) }
-            }
-        )) {
-            Button(chore.title) { selectedChore = chore }
-                .buttonStyle(.borderless)
-                .font(.body)
-                .foregroundStyle(completed ? JournalPalette.paperSecondaryInk : JournalPalette.paperInk)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .help("View chore details and history")
-        }
-        .toggleStyle(JournalCompletionStyle(title: chore.title))
-        .accessibilityLabel(chore.title)
-    }
-
-    private func setChoreCompletion(_ completed: Bool, chore: MaintenanceItem) {
-        do {
-            let change = try MaintenanceStore.setWeeklyCompletion(completed, for: chore, on: date, in: modelContext)
-            choreToUncheck = nil
-            if change.removed.count > 1 {
-                undoCoordinator.offer(message: completed ? "Completed \(chore.title)" : "Cleared \(chore.title)") {
-                    do { try MaintenanceStore.undoWeeklyCompletion(change, for: chore, in: modelContext) }
-                    catch { errorMessage = error.localizedDescription }
-                }
-            }
-        } catch { errorMessage = error.localizedDescription }
-    }
-
     private func setActivityCompletion(_ completed: Bool, selection: SlotSelectionHistory) {
         do {
             if completed { try TodayCardsStore.complete(selection, in: modelContext) }
@@ -426,6 +510,20 @@ struct DailyCareView: View {
     private func updateCompletion(_ completed: Bool, for step: NightRoutineStep, in routine: Routine, on date: Date) throws {
         if completed { _ = try RoutineGroupCompletionStore.complete(step, in: routine, at: date, in: modelContext) }
         else { try RoutineGroupCompletionStore.uncomplete(step, in: routine, at: date, in: modelContext) }
+    }
+}
+
+private struct CloseDayCapsule: ViewModifier {
+    let filled: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(filled ? JournalPalette.ink : JournalPalette.plannerAccent)
+            .frame(maxWidth: .infinity, minHeight: 36)
+            .background(JournalPalette.plannerAccent.opacity(filled ? 1 : 0.15), in: Capsule())
+            .contentShape(Capsule())
+            .padding(.top, 8)
     }
 }
 

@@ -17,7 +17,7 @@ enum PlanningShortcutService {
     static func closeDayTasks(on day: Date, now: Date = .now, events: [NightLoopCalendarEvent] = [], in context: ModelContext) throws -> [HomeBaseTaskEntity] {
         let local = try occurrences(on: day, in: context).filter {
             let running = $0.draft.startDate <= now && $0.draft.startDate.addingTimeInterval(Double($0.draft.durationMinutes) * 60) > now
-            return !$0.isCompleted && !running
+            return !$0.isCompleted && !running && DayMarker(title: $0.draft.title) == nil
         }.map(HomeBaseTaskEntity.init)
         let completed = Set(try context.fetch(FetchDescriptor<CalendarEventCompletion>()).map(\.eventID))
         guard let range = Calendar.autoupdatingCurrent.dayRange(containing: day) else { throw ScheduledTaskError.invalidDate }

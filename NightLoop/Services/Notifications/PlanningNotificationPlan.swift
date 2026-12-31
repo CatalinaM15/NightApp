@@ -24,7 +24,9 @@ enum PlanningNotificationPlan {
             day = next
         }
         let unfinished = occurrences.values.filter { !$0.isCompleted }.sorted { $0.draft.startDate < $1.draft.startDate }
-        let overdue = unfinished.filter { $0.draft.startDate.addingTimeInterval(Double($0.draft.durationMinutes) * 60) <= now }
+        // Only today's: earlier days are cleared with Complete Earlier, not by a notification.
+        let overdue = unfinished.filter { DayMarker(title: $0.draft.title) == nil && calendar.isDate($0.draft.startDate, inSameDayAs: now)
+            && $0.draft.startDate.addingTimeInterval(Double($0.draft.durationMinutes) * 60) <= now }
         let alerts = unfinished.filter { $0.draft.startDate > now && $0.draft.startDate <= end }.prefix(48).map {
             PlanningNotification(id: "timeline.\($0.id)", title: "Time for \($0.draft.title)", body: "Your scheduled activity is starting.",
                 date: $0.draft.startDate, destination: "timeline", timelineDate: $0.draft.startDate)

@@ -6,6 +6,16 @@ import Testing
 @MainActor
 @Suite("Today's Cards")
 struct TodayCardsTests {
+    @Test func bootstrapRenamesTheOldTrialCard() throws {
+        let container = try ModelContainerFactory.makeContainer(inMemory: true)
+        let context = container.mainContext
+        try TodayCardsStore.bootstrap(in: context)
+        try TodayCardsStore.createExperiment(number: 1, title: "Hábitos en creación", iconName: "leaf",
+                                             steps: [RoutineStepDraft(title: "Leer")], on: .now, in: context)
+        try TodayCardsStore.bootstrap(in: context)
+        #expect(try context.fetch(FetchDescriptor<Routine>()).first { $0.cardSlot == 5 }?.title == "Creando")
+    }
+
     @Test func bootstrapCreatesDailyCareMigratesThreeGroupedAndDeletesTheRest() throws {
         let container = try ModelContainerFactory.makeContainer(inMemory: true)
         let context = container.mainContext
@@ -22,7 +32,7 @@ struct TodayCardsTests {
         let routines = try context.fetch(FetchDescriptor<Routine>())
         #expect(routines.count == 4)
         #expect(TodayCardsStore.routine(forSlot: 4, in: routines)?.title == "Daily")
-        #expect(TodayCardsStore.routine(forSlot: 4, in: routines)?.steps.sorted { $0.order < $1.order }.map(\.title) == ["Body Cream", "Skincare"])
+        #expect(TodayCardsStore.routine(forSlot: 4, in: routines)?.steps.sorted { $0.order < $1.order }.map(\.title) == ["Skincare"])
         #expect((5...7).compactMap { TodayCardsStore.routine(forSlot: $0, in: routines)?.title } == ["Group 1", "Group 2", "Group 3"])
         #expect(!routines.contains { $0.title == "Group 4" || $0.title == "Group 5" || $0.title == "Simple" })
     }

@@ -18,9 +18,12 @@ struct NightLoopApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environmentObject(notificationDelegate)
-                .fontDesign(.rounded)
+            // No views while testing: they sync notifications, calendars and widgets.
+            if !ModelContainerFactory.isTesting {
+                RootView()
+                    .environmentObject(notificationDelegate)
+                    .fontDesign(.rounded)
+            }
         }
         .defaultSize(width: 420, height: 760)
         .windowResizability(.contentMinSize)

@@ -18,7 +18,7 @@ struct DailyCareTests {
     @Test func changingGroupsPreservesCompletionsAndOtherEditorsPreserveGroups() throws {
         let container = try ModelContainerFactory.makeContainer(inMemory: true)
         let context = container.mainContext
-        try TodayCardsStore.bootstrap(in: context)
+        try bootstrapTwoStepDaily(in: context)
         let routine = try #require(try context.fetch(FetchDescriptor<Routine>()).first { $0.cardSlot == 4 })
         let steps = routine.steps.sorted { $0.order < $1.order }
         let date = Date.now

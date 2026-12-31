@@ -49,12 +49,15 @@ enum TodayCardsStore {
                 cardSlot: 4
             )
             context.insert(dailyCare)
-            context.insert(NightRoutineStep(title: "Body Cream", order: 0, routine: dailyCare))
             context.insert(NightRoutineStep(title: "Skincare", order: 1, routine: dailyCare))
             routines = try context.fetch(FetchDescriptor<Routine>())
         }
 
         if let daily = routine(forSlot: 4, in: routines), daily.title == "Daily Care" { daily.title = "Daily" }
+        // The trial card's old, long name. The habit import finds the card by title, so the stored one is renamed too.
+        for trial in routines where (5...7).contains(trial.cardSlot ?? 0) && trial.title == "Hábitos en creación" {
+            trial.title = HabitExchange.trialRoutineTitle
+        }
         let options = try context.fetch(FetchDescriptor<CardOption>())
         for category in RotatingCardCategory.allCases where !options.contains(where: { $0.category == category.rawValue }) {
             for (index, name) in category.initialOptions.enumerated() {

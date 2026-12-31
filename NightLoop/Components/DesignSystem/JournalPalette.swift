@@ -21,6 +21,7 @@ enum JournalPalette {
     static let danger = adaptive(light: 0xFFB0A8, dark: 0xF3A49D)
     static let plannerCream = adaptive(light: 0xF7F3EC, dark: 0xEFE6D8)
     static let plannerBorder = adaptive(light: 0xE2D6C3, dark: 0xCDBA9D)
+    static let dayMarker = adaptive(light: 0xA96850, dark: 0xA96850)
     static let plannerAccent = adaptive(light: 0x6E2430, dark: 0x6E2430)
     static let plannerSheet = adaptive(light: 0xF2E9DB, dark: 0xE5D5BD)
     static let timelineTan = adaptive(light: 0xC09A78, dark: 0xB58D6B)

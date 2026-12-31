@@ -22,6 +22,8 @@ struct DayTimelineScheduleView: View {
     @State private var pendingMove: ScheduledTaskDropProposal?
     @State private var confirmsMoveScope = false
     @State private var errorMessage: String?
+    @State private var earlier: TimelinePastCompletion?
+    @AppStorage("timelineCalendarSelection") private var storedSelection = ""
     @Binding var draggedCalendarEvent: NightLoopCalendarEvent?
     @State private var editingCalendarEvent: NightLoopCalendarEvent?
     @AppStorage(CalendarEditingPolicy.storageKey) private var storedPolicy = ""
@@ -70,65 +72,87 @@ struct DayTimelineScheduleView: View {
             let sharedEndBoundaries = DayTimelineLayout.sharedEndBoundaryIDs(in: groups)
             let visibleGroups = groups.filter { $0.range.isVisible(at: now) || isDragging }
             let target = visibleGroups.first { $0.range.contains(resumedAt) }
-            if segments.allSatisfy({ $0.item == nil }) && !schedulingAllDay {
-                DayTimelineEmptyState(date: date, now: now)
-            } else {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 0) {
-                            ForEach(visibleGroups) { group in
-                                let showsEndTime = !sharedEndBoundaries.contains(group.id)
-                                if group.isOverlapping {
-                                    DayTimelineOverlapGroup(group: group, now: now, showsEndTime: showsEndTime) { segment in
-                                        activityRow(segment, now: now, occurrenceByID: occurrenceByID, showsTrack: false,
-                                                    showsInlineIcon: group.segments.count > 3)
-                                            .modifier(TimelineRescheduleTarget(source: draggedAllDayTask == nil ? draggedTask : nil, allDaySource: draggedAllDayTask, calendarSource: draggedCalendarEvent,
-                                                token: draggedAllDayTask == nil ? dragToken : allDayDragToken, segment: segment,
-                                                date: date, items: items, proposal: $dropProposal, accept: receiveDrop))
-                                    }
-                                    .id(group.id)
-                                } else if let segment = group.segments.first {
-                                    Group {
-                                        if segment.item != nil {
-                                            activityRow(segment, now: now, occurrenceByID: occurrenceByID, showsEndTime: showsEndTime)
-                                        } else {
-                                            DayTimelineGapRow(segment: segment, now: now, addTask: addTask)
-                                        }
-                                    }
-                                    .modifier(TimelineRescheduleTarget(source: draggedAllDayTask == nil ? draggedTask : nil, allDaySource: draggedAllDayTask, calendarSource: draggedCalendarEvent,
-                                        token: draggedAllDayTask == nil ? dragToken : allDayDragToken, segment: segment,
-                                        date: date, items: items, proposal: $dropProposal, accept: receiveDrop))
-                                    .id(group.id)
-                                }
-                            }
-                        }
-                        .backgroundPreferenceValue(TimelineBubbleBoundsKey.self) { anchors in
-                            GeometryReader { geometry in
-                                let bubbles = anchors.values.map { geometry[$0] }
-                                if let top = bubbles.map(\.minY).min(),
-                                   let bottom = bubbles.map(\.maxY).max(),
-                                   let axis = bubbles.map(\.minX).min().map({ $0 + 23 }) {
-                                    Rectangle()
-                                        .fill(JournalPalette.paperRule.opacity(0.55))
-                                        .frame(width: 2, height: bottom - top)
-                                        .position(x: axis, y: (top + bottom) / 2)
-                                }
-                            }
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(16)
-                        .padding(.bottom, 80)
+            VStack(spacing: 0) {
+                HStack {
+                    Spacer(minLength: 0)
+                    Button("Complete Earlier", systemImage: "checkmark.circle") {
+                        findEarlier()
                     }
-                    .task(id: "\(CivilDay(date: date).key)-\(segments.map(\.id).joined(separator: ","))-\(target?.id ?? "")") {
-                        if let target {
-                            proxy.scrollTo(target.id, anchor: UnitPoint(x: 0.5, y: target.range.progress(at: resumedAt)))
+                    .buttonStyle(.borderless)
+                    .font(.caption)
+                    .tint(JournalPalette.paperInk)
+                    .disabled(isDragging)
+                    .help("Complete unfinished tasks and calendar appointments from the last 30 days")
+                    .accessibilityIdentifier("complete-earlier-timeline-items")
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                if segments.allSatisfy({ $0.item == nil }) && !schedulingAllDay {
+                    DayTimelineEmptyState(date: date, now: now)
+                } else {
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 0) {
+                                ForEach(visibleGroups) { group in
+                                    let showsEndTime = !sharedEndBoundaries.contains(group.id)
+                                    if group.isOverlapping {
+                                        DayTimelineOverlapGroup(group: group, now: now, showsEndTime: showsEndTime) { segment in
+                                            activityRow(segment, now: now, occurrenceByID: occurrenceByID, showsTrack: false,
+                                                        showsInlineIcon: group.segments.count > 3)
+                                                .modifier(TimelineRescheduleTarget(source: draggedAllDayTask == nil ? draggedTask : nil, allDaySource: draggedAllDayTask, calendarSource: draggedCalendarEvent,
+                                                    token: draggedAllDayTask == nil ? dragToken : allDayDragToken, segment: segment,
+                                                    date: date, items: items, proposal: $dropProposal, accept: receiveDrop))
+                                        }
+                                        .id(group.id)
+                                    } else if let segment = group.segments.first {
+                                        Group {
+                                            if segment.item != nil {
+                                                activityRow(segment, now: now, occurrenceByID: occurrenceByID, showsEndTime: showsEndTime)
+                                            } else {
+                                                DayTimelineGapRow(segment: segment, now: now, addTask: addTask)
+                                            }
+                                        }
+                                        .modifier(TimelineRescheduleTarget(source: draggedAllDayTask == nil ? draggedTask : nil, allDaySource: draggedAllDayTask, calendarSource: draggedCalendarEvent,
+                                            token: draggedAllDayTask == nil ? dragToken : allDayDragToken, segment: segment,
+                                            date: date, items: items, proposal: $dropProposal, accept: receiveDrop))
+                                        .id(group.id)
+                                    }
+                                }
+                            }
+                            .backgroundPreferenceValue(TimelineBubbleBoundsKey.self) { anchors in
+                                GeometryReader { geometry in
+                                    let bubbles = anchors.values.map { geometry[$0] }
+                                    if let top = bubbles.map(\.minY).min(),
+                                       let bottom = bubbles.map(\.maxY).max(),
+                                       let axis = bubbles.map(\.minX).min().map({ $0 + 23 }) {
+                                        Rectangle()
+                                            .fill(JournalPalette.paperRule.opacity(0.55))
+                                            .frame(width: 2, height: bottom - top)
+                                            .position(x: axis, y: (top + bottom) / 2)
+                                    }
+                                }
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(16)
+                            .padding(.bottom, 80)
+                        }
+                        .task(id: "\(CivilDay(date: date).key)-\(segments.map(\.id).joined(separator: ","))-\(target?.id ?? "")") {
+                            if let target {
+                                proxy.scrollTo(target.id, anchor: UnitPoint(x: 0.5, y: target.range.progress(at: resumedAt)))
+                            }
                         }
                     }
                 }
             }
         }
+        .confirmationDialog(earlier.map { $0.count == 0 ? "Nothing left from earlier days" : "Complete \($0.count) earlier items?" } ?? "",
+                            isPresented: Binding(get: { earlier != nil }, set: { if !$0 { earlier = nil } }),
+                            titleVisibility: .visible, presenting: earlier) { found in
+            if found.count > 0 { Button("Complete \(found.count)") { completeEarlier(found) } }
+            Button(found.count > 0 ? "Cancel" : "OK", role: .cancel) { earlier = nil }
+        } message: { _ in Text("Unfinished tasks and appointments from the last 30 days.") }
         .confirmationDialog("Reschedule…", isPresented: $confirmsMoveScope) {
             Button("Just this occurrence") { move(.occurrence) }
             Button("This and future occurrences") { move(.future) }
@@ -232,6 +256,31 @@ struct DayTimelineScheduleView: View {
         do {
             let undo = try ScheduledTaskRecurrenceStore.reschedule(task, to: pendingMove.startDate, scope: scope, in: context)
             undoCoordinator.offer(message: "Task moved to \(pendingMove.startDate.formatted(date: .omitted, time: .shortened))") {
+                do { try undo() } catch { errorMessage = error.localizedDescription }
+            }
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    /// Fetched on click: walking 30 days is too much for the once-a-minute refresh.
+    private func findEarlier() {
+        do {
+            let source = CalendarSyncService(eventStore: EKEventStore())
+            let selection = CalendarSelection(storedValue: storedSelection)
+            earlier = TimelinePastCompletion.earlier(viewing: date, now: .now,
+                tasks: try context.fetch(FetchDescriptor<ScheduledTask>()),
+                schedules: schedules,
+                records: try context.fetch(FetchDescriptor<ScheduledTaskOccurrenceRecord>()),
+                completedEventIDs: Set(try context.fetch(FetchDescriptor<CalendarEventCompletion>()).map(\.eventID)),
+                // Without calendar access there are no appointments to complete.
+                events: { (try? source.fetchEvents(on: $0, selection: selection)) ?? [] })
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    private func completeEarlier(_ completion: TimelinePastCompletion) {
+        guard completion.count > 0 else { return }
+        do {
+            let undo = try completion.complete(in: context)
+            undoCoordinator.offer(message: "Completed \(completion.count) earlier items") {
                 do { try undo() } catch { errorMessage = error.localizedDescription }
             }
         } catch { errorMessage = error.localizedDescription }
