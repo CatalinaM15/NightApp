@@ -15,6 +15,8 @@ struct MaintenanceEditorView: View {
     @State private var lastDate = Date.now
     @State private var errorMessage: String?
     @FocusState private var nameFocused: Bool
+    @Query private var savedAreas: [MaintenanceItemArea]
+    @State private var area = MaintenanceArea.other
 
     init(kind: MaintenanceKind, item: MaintenanceItem? = nil, initialFrequency: MaintenanceFrequency = .monthly, initialWeekday: Int = 0) {
         self.kind = kind
@@ -70,6 +72,11 @@ struct MaintenanceEditorView: View {
                     .textFieldStyle(.roundedBorder)
                     .focused($nameFocused)
             }
+            if kind == .personalMaintenance && !isBatch {
+                Picker("Area", selection: $area) {
+                    ForEach(MaintenanceArea.allCases) { area in Text(area.title).tag(area) }
+                }
+            }
             Picker(isBatch ? "Default frequency" : "Frequency", selection: $frequency) {
                 ForEach(kind.frequencies) { frequency in Text(frequency.title).tag(frequency) }
             }
@@ -108,7 +115,10 @@ struct MaintenanceEditorView: View {
         .foregroundStyle(JournalPalette.paperInk)
         .background(JournalPalette.timePickerCream)
         .tint(JournalPalette.plannerAccent)
-        .onAppear { nameFocused = true }
+        .onAppear {
+            nameFocused = true
+            if let item { area = .of(item, saved: savedAreas) }
+        }
         .onChange(of: isBatch) { _, enabled in
             if enabled && kind == .doctorVisits && batchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 batchText = MaintenanceBatchParser.template(for: .doctorVisits)
@@ -133,12 +143,14 @@ struct MaintenanceEditorView: View {
         do {
             if let item {
                 try MaintenanceStore.update(item, title: title, frequency: frequency, weekday: weekday, in: modelContext)
+                if kind == .personalMaintenance { try MaintenanceStore.setArea(area, for: item, in: modelContext) }
             } else if isBatch {
                 try MaintenanceStore.createBatch(entries: try parsedBatch.get(), kind: kind,
                                                  lastDate: recordsLastDate ? lastDate : nil, in: modelContext)
             } else {
-                try MaintenanceStore.create(title: title, kind: kind, frequency: frequency, weekday: weekday,
-                                            lastDate: recordsLastDate ? lastDate : nil, in: modelContext)
+                let created = try MaintenanceStore.create(title: title, kind: kind, frequency: frequency, weekday: weekday,
+                                                          lastDate: recordsLastDate ? lastDate : nil, in: modelContext)
+                if kind == .personalMaintenance { try MaintenanceStore.setArea(area, for: created, in: modelContext) }
             }
             if addAnother {
                 title = ""

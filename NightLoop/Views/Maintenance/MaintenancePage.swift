@@ -22,6 +22,14 @@ struct MaintenancePage: View {
     private var matchingItems: [MaintenanceItem] { items.filter { $0.kind == kind.rawValue } }
 
     var body: some View {
+        if kind == .personalMaintenance {
+            PersonalMaintenancePage(date: date, undoCoordinator: undoCoordinator, close: close)
+        } else {
+            schedulePage
+        }
+    }
+
+    private var schedulePage: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
@@ -45,20 +53,6 @@ struct MaintenancePage: View {
                         .foregroundStyle(JournalPalette.timePickerCream)
                 }
                 .padding(.vertical, 8)
-                if kind == .personalMaintenance {
-                    let legacy = matchingItems.filter { $0.frequency == MaintenanceFrequency.weekly.rawValue }
-                    if !legacy.isEmpty {
-                        JournalSection(title: "Choose a frequency", systemImage: "calendar") {
-                            Text("Edit these existing tasks to choose a monthly or longer frequency.")
-                                .font(.caption).foregroundStyle(JournalPalette.paperSecondaryInk)
-                            ForEach(legacy) { item in
-                                MaintenanceItemRow(item: item, kind: kind, date: date, undoCoordinator: undoCoordinator) {
-                                    selectedItem = item
-                                }
-                            }
-                        }
-                    }
-                }
                 if matchingItems.isEmpty {
                     ContentUnavailableView("No \(kind.pluralName) Yet", systemImage: kind.iconName,
                         description: Text("Add your first \(kind.itemName.lowercased()) to track its schedule and history."))

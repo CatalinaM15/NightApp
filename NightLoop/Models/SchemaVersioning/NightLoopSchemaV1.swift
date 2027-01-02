@@ -276,7 +276,7 @@ enum NightLoopSchemaV11: VersionedSchema {
 
 enum NightLoopMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [NightLoopSchemaV1.self, NightLoopSchemaV2.self, NightLoopSchemaV3.self, NightLoopSchemaV4.self, NightLoopSchemaV5.self, NightLoopSchemaV6.self, NightLoopSchemaV7.self, NightLoopSchemaV8.self, NightLoopSchemaV9.self, NightLoopSchemaV10.self, NightLoopSchemaV11.self, NightLoopSchemaV12.self, NightLoopSchemaV13.self, NightLoopSchemaV14.self, NightLoopSchemaV15.self, NightLoopSchemaV16.self, NightLoopSchemaV17.self, NightLoopSchemaV18.self, NightLoopSchemaV19.self, NightLoopSchemaV20.self]
+        [NightLoopSchemaV1.self, NightLoopSchemaV2.self, NightLoopSchemaV3.self, NightLoopSchemaV4.self, NightLoopSchemaV5.self, NightLoopSchemaV6.self, NightLoopSchemaV7.self, NightLoopSchemaV8.self, NightLoopSchemaV9.self, NightLoopSchemaV10.self, NightLoopSchemaV11.self, NightLoopSchemaV12.self, NightLoopSchemaV13.self, NightLoopSchemaV14.self, NightLoopSchemaV15.self, NightLoopSchemaV16.self, NightLoopSchemaV17.self, NightLoopSchemaV18.self, NightLoopSchemaV19.self, NightLoopSchemaV20.self, NightLoopSchemaV21.self]
     }
     static var stages: [MigrationStage] {
         [
@@ -298,7 +298,8 @@ enum NightLoopMigrationPlan: SchemaMigrationPlan {
             .lightweight(fromVersion: NightLoopSchemaV16.self, toVersion: NightLoopSchemaV17.self),
             .lightweight(fromVersion: NightLoopSchemaV17.self, toVersion: NightLoopSchemaV18.self),
             .lightweight(fromVersion: NightLoopSchemaV18.self, toVersion: NightLoopSchemaV19.self),
-            .lightweight(fromVersion: NightLoopSchemaV19.self, toVersion: NightLoopSchemaV20.self)
+            .lightweight(fromVersion: NightLoopSchemaV19.self, toVersion: NightLoopSchemaV20.self),
+            .lightweight(fromVersion: NightLoopSchemaV20.self, toVersion: NightLoopSchemaV21.self)
         ]
     }
 }

@@ -107,6 +107,29 @@ enum MaintenanceStore {
         return record
     }
 
+    /// "Set dates": one approximate completion per task, all saved together or none.
+    static func recordRough(
+        _ answers: [(item: MaintenanceItem, answer: RoughLastDone)], now: Date = .now,
+        calendar: Calendar = .autoupdatingCurrent, in context: ModelContext
+    ) throws {
+        try context.transaction {
+            for (item, answer) in answers {
+                guard let days = answer.daysAgo, item.records.isEmpty,
+                      let date = calendar.date(byAdding: .day, value: -days, to: now) else { continue }
+                context.insert(MaintenanceRecord(date: try validatedDate(date, now: now, calendar: calendar), item: item))
+            }
+            try context.save()
+        }
+    }
+
+    static func setArea(_ area: MaintenanceArea, for item: MaintenanceItem, in context: ModelContext) throws {
+        let id = item.id
+        let saved = try context.fetch(FetchDescriptor<MaintenanceItemArea>(predicate: #Predicate { $0.itemID == id }))
+        if let row = saved.first { row.area = area.rawValue }
+        else { context.insert(MaintenanceItemArea(itemID: id, area: area.rawValue)) }
+        try context.save()
+    }
+
     @discardableResult
     static func recordVisit(_ item: MaintenanceItem, on date: Date, confirming appointment: DoctorAppointment?,
                             now: Date = .now, calendar: Calendar = .autoupdatingCurrent,
