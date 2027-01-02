@@ -122,7 +122,7 @@ struct ReminderInboxView: View {
     }
 
     private func reminderRow(_ reminder: InboxReminder) -> some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 8) {
             Button {
                 Task {
                     if await viewModel.setCompleted(true, identifier: reminder.id) {
@@ -167,7 +167,7 @@ struct ReminderInboxView: View {
                     Text("Your previous notes are kept here. Copy any note into the selected Inbox list.")
                         .font(.caption).foregroundStyle(JournalPalette.paperSecondaryInk)
                     ForEach(notes, id: \.date) { note in
-                        VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: 8) {
                             Text(note.date.formatted(date: .abbreviated, time: .omitted)).font(.caption.weight(.semibold))
                             Text(note.text).textSelection(.enabled)
                             let noteKey = String(note.date.timeIntervalSinceReferenceDate)

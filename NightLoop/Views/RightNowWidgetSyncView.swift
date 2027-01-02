@@ -26,6 +26,7 @@ struct RightNowWidgetSyncView: View {
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in revision += 1 }
+            .onReceive(DistributedNotificationCenter.default().publisher(for: DailyTapQueue.changed)) { _ in revision += 1 }
             .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in revision += 1 }
             .onReceive(NotificationCenter.default.publisher(for: .calendarAccessDidChange)) { _ in revision += 1 }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in revision += 1 }

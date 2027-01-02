@@ -30,7 +30,7 @@ struct WeeklyGlanceStrip: View {
                 .accessibilityAddTraits(isSelected(date) ? .isSelected : [])
             }
         }
-        .padding(6)
+        .padding(8)
         .background(JournalPalette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 14, style: .continuous)

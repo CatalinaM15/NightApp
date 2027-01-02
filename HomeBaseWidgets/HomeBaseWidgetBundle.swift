@@ -8,5 +8,6 @@ struct HomeBaseWidgetBundle: WidgetBundle {
         DayTimelineWidget()
         ComingDueWidget()
         TodaysCardsWidget()
+        DailyWidget()
     }
 }

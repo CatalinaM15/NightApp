@@ -49,10 +49,10 @@ struct MaintenanceEditorView: View {
                 if let parsingError {
                     Text(parsingError).font(.caption).foregroundStyle(.red)
                 } else if !batchEntries.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 8) {
                         Text("Preview (\(batchEntries.count))").font(.caption.weight(.semibold))
                         ScrollView {
-                            VStack(alignment: .leading, spacing: 6) {
+                            VStack(alignment: .leading, spacing: 8) {
                                 ForEach(Array(batchEntries.enumerated()), id: \.offset) { _, entry in
                                     HStack(alignment: .firstTextBaseline) {
                                         Text(entry.title).frame(maxWidth: .infinity, alignment: .leading)

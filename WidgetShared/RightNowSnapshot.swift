@@ -11,6 +11,15 @@ struct RightNowSnapshot: Codable, Equatable {
     var cards: [WidgetCard]? = nil
     var cardsDate: Date? = nil
     var allDayTasks: [RightNowActivity]? = nil
+    var daily: [WidgetDaily]? = nil
+    var dailyDate: Date? = nil
+
+    /// Daily as of `date`: a new day starts empty until the app publishes it.
+    func daily(on date: Date, calendar: Calendar = .autoupdatingCurrent) -> [WidgetDaily] {
+        guard let daily, let day = dailyDate else { return [] }
+        if calendar.isDate(day, inSameDayAs: date) { return daily }
+        return daily.map { var item = $0; item.progress = 0; return item }
+    }
 
     func state(at date: Date, calendar: Calendar = .autoupdatingCurrent) -> RightNowState? {
         guard version == 1, date >= updatedAt, date < validUntil,

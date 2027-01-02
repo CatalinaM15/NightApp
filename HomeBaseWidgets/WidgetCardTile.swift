@@ -11,10 +11,10 @@ struct WidgetCardTile: View {
                 RoundedRectangle(cornerRadius: 9)
                     .strokeBorder(JournalPalette.paperRule.opacity(0.5), style: StrokeStyle(lineWidth: 0.7, dash: [3]))
             }
-            VStack(spacing: 6) {
+            VStack(spacing: 8) {
                 Image(systemName: card.iconName).font(.body)
                 Text(card.title)
-                    .font(.system(size: 9, weight: .semibold, design: .rounded))
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
                     .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.7)
             }
             .padding(.horizontal, 3)

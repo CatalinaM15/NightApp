@@ -11,7 +11,7 @@ struct PlannerWeekPage: View {
             ForEach(DayTimelineLayout.weekDays(containing: week), id: \.self) { day in
                 let isSelected = Calendar.autoupdatingCurrent.isDate(day, inSameDayAs: selectedDate)
                 Button { select(day) } label: {
-                    VStack(spacing: 6) {
+                    VStack(spacing: 8) {
                         Text(day.formatted(.dateTime.weekday(.narrow))).font(.caption2)
                         Text(day.formatted(.dateTime.day())).font(.headline.monospacedDigit())
                     }

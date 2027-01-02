@@ -7,10 +7,10 @@ struct DayTimelineGapRow: View {
     @State private var isHovered = false
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             DayTimelineHourLabels(segment: segment, now: now)
             Color.clear.frame(width: 46, height: segment.height)
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 if segment.showsFreeTime(at: now) {
                     let remaining = segment.freeDuration(at: now)
                     let duration = DayTimelineSegment.durationLabel(remaining)

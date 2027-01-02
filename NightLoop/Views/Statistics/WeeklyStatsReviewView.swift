@@ -121,7 +121,7 @@ struct WeeklyStatsReviewView: View {
     private func dailyBars(_ days: [DailyHabitStat]) -> some View {
         HStack(alignment: .bottom, spacing: 8) {
             ForEach(days) { day in
-                VStack(spacing: 6) {
+                VStack(spacing: 8) {
                     Text(day.isFuture || day.scheduled == 0 ? "—" : day.completionRate.formatted(.percent.precision(.fractionLength(0))))
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(JournalPalette.paperSecondaryInk)
@@ -162,7 +162,7 @@ struct WeeklyStatsReviewView: View {
     }
 
     private func statCard<Content: View>(_ title: String, icon: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             Label(title, systemImage: icon).font(JournalTypography.sectionTitle)
             content()
         }

@@ -198,7 +198,7 @@ struct QuickAddSheetView: View {
 
     private func diagnosticsView(_ diagnostics: [ParserDiagnostic]) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
                 ForEach(diagnostics) { diagnostic in
                     Label {
                         Text(diagnostic.line > 0

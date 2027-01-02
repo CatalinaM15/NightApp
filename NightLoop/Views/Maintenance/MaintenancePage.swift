@@ -109,7 +109,7 @@ struct MaintenancePage: View {
             ForEach(RoutineWeekday.allCases) { day in
                 let entries = MaintenanceStore.weeklyChores(for: day.rawValue, kind: kind, among: matchingItems, orders: choreOrders)
                 Button { selectedDay = day } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(day.fullName).font(.callout.weight(.medium)).frame(width: 84, alignment: .leading)
                         Text(entries.isEmpty ? "No tasks" : entries.map(\.title).joined(separator: ", "))
                             .font(.caption)
@@ -118,7 +118,7 @@ struct MaintenancePage: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Image(systemName: "chevron.right").font(.caption2)
                     }
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, 8)
                     .frame(minHeight: 36)
                     .contentShape(Rectangle())
                 }
@@ -157,7 +157,7 @@ private struct WeeklyChoreDayView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     if chores.isEmpty { Text("No tasks for this day yet.").foregroundStyle(.secondary) }
                     ForEach(chores) { item in
-                        HStack(spacing: 10) {
+                        HStack(spacing: 8) {
                             Image(systemName: "line.3.horizontal")
                                 .foregroundStyle(.secondary)
                                 .frame(width: 24, height: 32)
@@ -227,7 +227,7 @@ private struct MaintenanceItemRow: View {
         let overdue = daysUntilDue.map { $0 < 0 } ?? false
         let dueSoon = daysUntilDue.map { (0...5).contains($0) } ?? false
         let highlighted = dueSoon || overdue
-        HStack(alignment: .center, spacing: 10) {
+        HStack(alignment: .center, spacing: 8) {
             if kind != .doctorVisits {
                 Toggle(isOn: Binding(get: { completed }, set: { if $0 { recordCompletion() } })) { EmptyView() }
                     .toggleStyle(JournalCompletionStyle(title: item.title, overdue: overdue))

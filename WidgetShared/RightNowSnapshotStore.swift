@@ -24,7 +24,7 @@ enum RightNowSnapshotStore {
            old.validUntil == snapshot.validUntil, old.timeZoneIdentifier == snapshot.timeZoneIdentifier,
            old.calendarAvailable == snapshot.calendarAvailable, old.activities == snapshot.activities,
            old.careItems == snapshot.careItems, old.cards == snapshot.cards, old.cardsDate == snapshot.cardsDate,
-           old.allDayTasks == snapshot.allDayTasks { return false }
+           old.allDayTasks == snapshot.allDayTasks, old.daily == snapshot.daily, old.dailyDate == snapshot.dailyDate { return false }
         let data = try JSONEncoder().encode(snapshot)
         try data.write(to: url, options: .atomic)
         return true

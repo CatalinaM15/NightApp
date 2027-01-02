@@ -28,8 +28,8 @@ struct PlannerTimePickerField: View {
             .background(JournalPalette.plannerCream, in: RoundedRectangle(cornerRadius: 12))
             .overlay { RoundedRectangle(cornerRadius: 12).stroke(isFocused || isPresented ? JournalPalette.plannerAccent : JournalPalette.plannerBorder, lineWidth: isFocused || isPresented ? 2 : 1) }
             .popover(isPresented: $isPresented) {
-                VStack(spacing: 10) {
-                    HStack(spacing: 10) {
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
                         PlannerTimeColumn(title: "Hours", values: Array(0..<24), selected: Calendar.autoupdatingCurrent.component(.hour, from: date)) { select(hour: $0) }
                         Rectangle().fill(JournalPalette.plannerBorder).frame(width: 1)
                         PlannerTimeColumn(title: "Minutes", values: minuteValues, selected: Calendar.autoupdatingCurrent.component(.minute, from: date)) { select(minute: $0) }

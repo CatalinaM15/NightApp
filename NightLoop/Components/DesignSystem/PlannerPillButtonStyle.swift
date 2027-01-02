@@ -8,7 +8,7 @@ struct PlannerPillButtonStyle: ButtonStyle {
         configuration.label
             .font(.subheadline.weight(.semibold))
             .padding(.horizontal, 18)
-            .padding(.vertical, 10)
+            .padding(.vertical, 8)
             .foregroundStyle(prominent ? JournalPalette.plannerCream : JournalPalette.paperInk)
             .background(prominent ? JournalPalette.plannerAccent : JournalPalette.plannerCream, in: Capsule())
             .shadow(color: JournalPalette.paperInk.opacity(0.12), radius: 5, y: 2)

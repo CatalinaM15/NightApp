@@ -29,7 +29,7 @@ struct OpenDayCard: View {
                 }
             }
             if total > 0 {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
                     JournalProgressBar(value: Double(done) / Double(total))
                     Text("\(done) de \(total) marcados").font(.caption).foregroundStyle(JournalPalette.paperSecondaryInk)
                 }
@@ -38,7 +38,7 @@ struct OpenDayCard: View {
             Text("Si lo dejas así, llega a LifePlanner como sin registro, no como un día fallido.")
                 .font(.caption).foregroundStyle(JournalPalette.paperSecondaryInk)
                 .fixedSize(horizontal: false, vertical: true)
-            VStack(spacing: 6) {
+            VStack(spacing: 8) {
                 Button(action: review) {
                     Label("Revisar y cerrar ayer", systemImage: "arrow.uturn.backward").frame(maxWidth: .infinity)
                 }

@@ -113,7 +113,7 @@ struct ProjectDetailView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, 8)
                         .padding(.vertical, 7)
                     }
                 }
@@ -162,7 +162,7 @@ struct ProjectDetailView: View {
 
     private func weekSection(_ week: Int) -> some View {
         DisclosureGroup(isExpanded: weekExpansionBinding(for: week)) {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
                 ForEach(orderedSteps.filter { $0.weekNumber == week }) { step in
                     ProjectStepRow(
                         step: step,
@@ -244,7 +244,7 @@ private struct ProjectStepRow: View {
     let complete: () -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Button(action: complete) {
                 Image(systemName: step.isCompleted ? "checkmark.circle.fill" : "circle")
                     .font(.body)

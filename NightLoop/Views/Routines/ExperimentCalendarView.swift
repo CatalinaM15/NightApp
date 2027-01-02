@@ -25,7 +25,7 @@ struct ExperimentCalendarView: View {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(16), spacing: 2), count: 7), alignment: .leading, spacing: 2) {
                 ForEach(0..<7, id: \.self) { weekday in
                     Text(["L", "M", "X", "J", "V", "S", "D"][weekday])
-                        .font(.system(size: 9, weight: .medium))
+                        .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(JournalPalette.plannerAccent.opacity(0.6))
                         .frame(width: 16, height: 16)
                         .accessibilityHidden(true)
@@ -63,7 +63,7 @@ struct ExperimentCalendarView: View {
                 .fill(recorded ? JournalPalette.plannerAccent : (future ? Color.white : Color.black).opacity(0.05))
                 .overlay {
                     Text(day.formatted(.dateTime.day()))
-                        .font(.system(size: 9, weight: .regular, design: .rounded))
+                        .font(.system(size: 11, weight: .regular, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(recorded ? JournalPalette.timePickerCream : JournalPalette.plannerAccent.opacity(today ? 1 : 0.8))
                         .offset(y: today ? -1 : 0)

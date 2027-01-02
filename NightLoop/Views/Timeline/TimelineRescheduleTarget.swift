@@ -32,7 +32,7 @@ struct TimelineRescheduleTarget: ViewModifier {
                     }
                         .font(.caption.weight(.semibold).monospacedDigit())
                         .foregroundStyle(JournalPalette.plannerAccent)
-                        .padding(.horizontal, 10).padding(.vertical, 7)
+                        .padding(.horizontal, 8).padding(.vertical, 7)
                         .background(JournalPalette.timePickerCream, in: Capsule())
                         .shadow(color: .black.opacity(0.1), radius: 4, y: 2)
                         .allowsHitTesting(false)

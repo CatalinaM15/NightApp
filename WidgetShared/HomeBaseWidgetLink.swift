@@ -10,6 +10,11 @@ enum HomeBaseWidgetLink {
         if let complete { components.queryItems?.append(URLQueryItem(name: "complete", value: String(complete))) }
         return components.url!
     }
+    static func daily(_ kind: String, date: Date = .now) -> URL {
+        var components = URLComponents(url: page("daily", date: date), resolvingAgainstBaseURL: false)!
+        components.queryItems?.append(URLQueryItem(name: "kind", value: kind))
+        return components.url!
+    }
     static func timeline(on date: Date, addTask: Bool = false) -> URL {
         var components = URLComponents()
         components.scheme = "homebase"

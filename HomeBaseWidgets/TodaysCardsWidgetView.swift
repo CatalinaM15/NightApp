@@ -5,7 +5,7 @@ struct TodaysCardsWidgetView: View {
     let entry: RightNowEntry
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             Label("Today’s Cards", systemImage: "sparkles").font(.system(.subheadline, design: .rounded, weight: .semibold))
             if entry.state != nil, let date = entry.snapshot?.cardsDate,
                Calendar.autoupdatingCurrent.isDate(date, inSameDayAs: entry.date), let cards = entry.snapshot?.cards {

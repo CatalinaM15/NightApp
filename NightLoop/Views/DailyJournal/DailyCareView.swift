@@ -151,7 +151,7 @@ struct DailyCareView: View {
             VStack(alignment: .leading, spacing: 2) {
                 if isReviewing {
                     // A thin line under the title, so the header keeps its width.
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         Text("Revisando \(date.formatted(.dateTime.weekday(.wide).day().locale(Locale(identifier: "es"))))")
                         Text("·")
                         Button("Volver a hoy") { review(nil) }.buttonStyle(.borderless)
@@ -302,8 +302,8 @@ struct DailyCareView: View {
     private func habitCircles(in routine: Routine) -> some View {
         // Five equal columns: the minimum day always fits on one line.
         let columns = Array(repeating: GridItem(.flexible(), spacing: 4, alignment: .top), count: 5)
-        return VStack(alignment: .leading, spacing: 6) {
-            LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: 8) {
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
                 halvesTile("Medicina", symbol: "pills", kind: .medicine, in: routine)
                 halvesTile("Skincare", symbol: "sparkles", kind: .skincare, in: routine)
                 if let prep = baseHalves(.prep).first?.step { stepTile(prep, "Prep", symbol: "text.book.closed", in: routine) }
@@ -311,7 +311,7 @@ struct DailyCareView: View {
                 if let water = baseHalves(.water).first?.step { waterTile(water, in: routine) }
             }
             if !advancedSteps.isEmpty {
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
                     ForEach(advancedSteps) { step in stepTile(step, step.title, symbol: "leaf", in: routine) }
                 }
                 .padding(.top, 4)
@@ -450,7 +450,7 @@ struct DailyCareView: View {
 
     private func habitLabel(_ step: NightRoutineStep, showsDetailsArrow: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 Text(step.title)
                 if showsDetailsArrow {
                     Image(systemName: "chevron.right").font(.caption)
@@ -477,7 +477,7 @@ struct DailyCareView: View {
                 else { selectedCategory = category }
             }
         )) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Text(title ?? category.title).font(.body).frame(width: 100, alignment: .leading)
                     .foregroundStyle(completed ? JournalPalette.paperSecondaryInk : JournalPalette.paperInk)
                 Button(selected?.optionName ?? "Choose activity") { selectedCategory = category }

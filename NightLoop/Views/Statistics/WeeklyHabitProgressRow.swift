@@ -6,7 +6,7 @@ struct WeeklyHabitProgressRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center, spacing: 10) {
+                HStack(alignment: .center, spacing: 8) {
                     title.fixedSize()
                     Spacer(minLength: 0)
                     count.fixedSize()
@@ -14,7 +14,7 @@ struct WeeklyHabitProgressRow: View {
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     title
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         HabitWeekDots(days: habit.days)
                         count
                     }

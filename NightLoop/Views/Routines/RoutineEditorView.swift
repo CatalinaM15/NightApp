@@ -74,7 +74,7 @@ struct RoutineEditorView: View {
             }
 
             if saveExperimentPeriod != nil {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 8) {
                     DatePicker("Start date", selection: $experimentStart, displayedComponents: .date)
                     Picker("Duration", selection: $durationChoice) {
                         ForEach([7, 14, 21, 30], id: \.self) { days in
@@ -143,7 +143,7 @@ struct RoutineEditorView: View {
                     .disabled(scheduledWeekdaysMask == RoutineSchedule.allDaysMask)
                 }
 
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     ForEach(RoutineWeekday.allCases) { weekday in
                         weekdayButton(weekday)
                     }
@@ -373,8 +373,8 @@ private struct RoutineScheduleDetailsEditor: View {
                                 .frame(maxWidth: .infinity, minHeight: 100)
                         }
                         ForEach($schedule.details) { $item in
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack(spacing: 8) {
                                     Image(systemName: "line.3.horizontal")
                                         .foregroundStyle(.secondary)
                                         .frame(width: 24, height: 28)
@@ -423,7 +423,7 @@ private struct RoutineScheduleDetailsEditor: View {
             }
             .frame(height: 320)
             if schedule.linkedCategory == nil {
-                HStack(alignment: .top, spacing: 10) {
+                HStack(alignment: .top, spacing: 8) {
                     TextField("Add a detail…", text: $pastedText, axis: .vertical)
                         .lineLimit(1...4)
                         .textFieldStyle(.roundedBorder)

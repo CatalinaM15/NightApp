@@ -125,7 +125,7 @@ struct DayTimelineView: View {
                         .buttonStyle(.plain)
                         .font(.caption.weight(.medium))
                         .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
+                        .padding(.vertical, 8)
                         .foregroundStyle(JournalPalette.timePickerCream)
                         .background(JournalPalette.timePickerCream.opacity(0.12), in: Capsule())
                 }

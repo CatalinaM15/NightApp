@@ -37,7 +37,7 @@ struct ComingUpSectionView: View {
                     ForEach(MaintenanceKind.visible) { kind in
                         let entries = items.filter { $0.kind == kind.rawValue }
                         if !entries.isEmpty {
-                            VStack(alignment: .leading, spacing: 6) {
+                            VStack(alignment: .leading, spacing: 8) {
                                 Label(kind.title, systemImage: kind.iconName)
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(JournalPalette.paperSecondaryInk)

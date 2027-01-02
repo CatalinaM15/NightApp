@@ -52,7 +52,7 @@ struct MaintenanceDetailView: View {
             Divider().overlay(JournalPalette.paperRule.opacity(0.3))
             Text("History").font(.headline).accessibilityAddTraits(.isHeader)
             ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 8) {
                     if item.records.isEmpty { Text("No dates recorded yet.").foregroundStyle(.secondary) }
                     ForEach(item.records.sorted { $0.date > $1.date }) { record in
                         HStack {

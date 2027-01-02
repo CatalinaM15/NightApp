@@ -6,6 +6,11 @@ import WidgetKit
 enum RightNowSnapshotPublisher {
     static func publish(context: ModelContext, calendarSource: CalendarSyncService, selection: CalendarSelection,
                         now: Date = .now, calendar: Calendar = .autoupdatingCurrent, forceReload: Bool = false) throws {
+        if !ModelContainerFactory.isTesting {
+            try DailyTapQueue.drain(DailyTapQueue.directory()) { tap in
+                try DailyWidgetState(context: context, date: tap.date)?.tap(tap.kind, at: tap.date)
+            }
+        }
         let tasks = try context.fetch(FetchDescriptor<ScheduledTask>())
         let schedules = try context.fetch(FetchDescriptor<ScheduledTaskSchedule>())
         let records = try context.fetch(FetchDescriptor<ScheduledTaskOccurrenceRecord>())
@@ -59,6 +64,8 @@ enum RightNowSnapshotPublisher {
                 guard let next = calendar.date(byAdding: .day, value: 1, to: $0.date) else { return nil }
                 return RightNowActivity(id: $0.id.uuidString, title: $0.title, iconName: $0.iconName, startDate: $0.date, endDate: next)
             }
+        snapshot.daily = try DailyWidgetState(context: context, date: now)?.items()
+        snapshot.dailyDate = start
         let changed = try RightNowSnapshotStore.write(snapshot, to: RightNowSnapshotStore.fileURL())
         // An unchanged snapshot can still need a reload after an extension update or host failure.
         if changed || forceReload {
@@ -66,6 +73,7 @@ enum RightNowSnapshotPublisher {
             WidgetCenter.shared.reloadTimelines(ofKind: "HomeBase.DayTimeline")
             WidgetCenter.shared.reloadTimelines(ofKind: "HomeBase.ComingDue")
             WidgetCenter.shared.reloadTimelines(ofKind: "HomeBase.TodaysCards")
+            WidgetCenter.shared.reloadTimelines(ofKind: "HomeBase.Daily")
         }
     }
 }

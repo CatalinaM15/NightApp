@@ -9,7 +9,7 @@ struct WidgetCompletionIntent: AppIntent {
     init(url: URL) { actionURL = url.absoluteString }
     @MainActor func perform() async throws -> some IntentResult {
         guard let url = URL(string: actionURL), url.scheme == "homebase",
-              ["cards", "chores", "personalMaintenance"].contains(url.host ?? "") else {
+              ["cards", "chores", "personalMaintenance", "daily"].contains(url.host ?? "") else {
             throw CocoaError(.validationMissingMandatoryProperty)
         }
         guard NSWorkspace.shared.open(url) else { throw CocoaError(.fileNoSuchFile) }

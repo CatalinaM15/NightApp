@@ -6,6 +6,12 @@ enum WidgetCompletionHandler {
     static func apply(_ url: URL, in context: ModelContext, now: Date = .now) throws {
         guard url.scheme == "homebase", let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return }
         func value(_ name: String) -> String? { components.queryItems?.first { $0.name == name }?.value }
+        if url.host == "daily" {
+            guard let kind = value("kind"), let rawDate = value("date"), let timestamp = Double(rawDate), timestamp.isFinite,
+                  Calendar.autoupdatingCurrent.isDate(Date(timeIntervalSince1970: timestamp), inSameDayAs: now) else { return }
+            try DailyWidgetState(context: context, date: now)?.tap(kind, at: now)
+            return
+        }
         guard let complete = value("complete"), ["true", "false"].contains(complete),
               let rawID = value("id"), let id = UUID(uuidString: rawID),
               let rawDate = value("date"), let timestamp = Double(rawDate), timestamp.isFinite,

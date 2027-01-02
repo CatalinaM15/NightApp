@@ -8,7 +8,7 @@ struct PlannerTimeColumn: View {
     @State private var hovered: Int?
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 8) {
             Text(title).font(.caption).foregroundStyle(JournalPalette.paperSecondaryInk)
             ScrollViewReader { proxy in
                 ScrollView {
@@ -16,7 +16,7 @@ struct PlannerTimeColumn: View {
                         ForEach(values, id: \.self) { value in
                             Button { select(value) } label: {
                                 Text(String(format: "%02d", value)).monospacedDigit()
-                                    .frame(maxWidth: .infinity).padding(.vertical, 6)
+                                    .frame(maxWidth: .infinity).padding(.vertical, 8)
                                     .foregroundStyle(selected == value ? JournalPalette.timePickerCream : JournalPalette.paperInk)
                                     .background(selected == value ? JournalPalette.plannerAccent : JournalPalette.plannerAccent.opacity(hovered == value ? 0.08 : 0), in: Capsule())
                             }

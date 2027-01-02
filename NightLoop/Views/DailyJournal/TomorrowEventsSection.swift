@@ -157,11 +157,11 @@ private struct CalendarEventRow: View {
     let dayRange: Range<Date>?
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 8) {
             Circle()
                 .fill(JournalPalette.calendarAccent(for: event.calendarID))
                 .frame(width: 8, height: 8)
-                .padding(.top, 6)
+                .padding(.top, 8)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(event.title)

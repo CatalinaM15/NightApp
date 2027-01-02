@@ -19,7 +19,7 @@ struct DayTimelineActivityRow: View {
 
     var body: some View {
         let completed = item.dayMarker == nil && completion?.wrappedValue == true
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             if showsTrack {
                 DayTimelineHourLabels(segment: segment, now: now, showsEndTime: showsEndTime)
                 DayTimelineBubble(segment: segment, now: now)

@@ -15,9 +15,9 @@ struct DailyHabitTile: View {
         Button(action: action) {
             VStack(spacing: 4) {
                 circle
-                Text(title).font(.caption2).lineLimit(2).multilineTextAlignment(.center)
+                Text(title).font(.body).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
                 if !detail.isEmpty {
-                    Text(detail).font(.caption2).foregroundStyle(JournalPalette.paperSecondaryInk)
+                    Text(detail).font(.subheadline).foregroundStyle(JournalPalette.paperSecondaryInk)
                 }
             }
             .frame(maxWidth: .infinity)

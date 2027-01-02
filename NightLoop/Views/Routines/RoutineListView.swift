@@ -20,7 +20,7 @@ struct RoutineListView: View {
     }
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             ForEach(RotatingCardCategory.allCases) { category in
                 RotatingCardTile(
                     category: category,
@@ -209,9 +209,9 @@ private struct CardTileSurface: View {
             if isEmpty {
                 RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(JournalPalette.paperRule.opacity(0.5), style: StrokeStyle(lineWidth: 0.7, dash: [3]))
             }
-            VStack(spacing: 6) {
+            VStack(spacing: 8) {
                 Image(systemName: iconName).font(.body.weight(.medium))
-                Text(title).font(.system(size: 9, weight: .semibold, design: .rounded)).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.7)
+                Text(title).font(.system(size: 11, weight: .semibold, design: .rounded)).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.7)
             }
             .padding(.horizontal, 3)
             .foregroundStyle(normalizedProgress >= 0.55 ? JournalPalette.ink : JournalPalette.paperInk)
@@ -240,9 +240,9 @@ struct RotatingCardPicker: View {
             Text(category.title).font(.headline)
             Text(date.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary)
             ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 8) {
                     ForEach(categoryOptions) { option in
-                        HStack(spacing: 10) {
+                        HStack(spacing: 8) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(option.name)
                                 Text("\(lastPickedText(for: option))  •  \(scheduleText(for: option))")
@@ -324,7 +324,7 @@ private struct CardOptionEditor: View {
                 Text("Default Days").font(.headline)
                 Text("Days may remain unassigned. Assigning a day here removes it from another option in this card.")
                     .font(.caption).foregroundStyle(.secondary)
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     ForEach(RoutineWeekday.allCases) { weekday in
                         let selected = RoutineSchedule.contains(weekday, in: weekdaysMask)
                         Button {
@@ -424,7 +424,7 @@ struct GroupedRoutineChecklist: View {
             }
             Text("\(completedCount) of \(orderedSteps.count) complete").font(.caption).foregroundStyle(.secondary)
             ScrollView {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
                     ForEach(orderedSteps) { step in
                         let completed = RoutineGroupCompletionStore.isComplete(step, on: date)
                         Button { toggle(step) } label: {

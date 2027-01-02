@@ -9,7 +9,7 @@ struct DayTimelineOverlapGroup<Content: View>: View {
 
     var body: some View {
         let height = max(group.height, contentHeight)
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             DayTimelineHourLabels(segment: group.range, now: now, showsEndTime: showsEndTime, height: height)
             ZStack(alignment: .topLeading) {
                 ForEach(Array(group.segments.enumerated()), id: \.element.id) { index, segment in

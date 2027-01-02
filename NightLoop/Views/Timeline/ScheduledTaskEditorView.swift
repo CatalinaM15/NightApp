@@ -129,7 +129,7 @@ struct ScheduledTaskEditorView: View {
                         }
                     }
                     Text("Choose an icon").font(.subheadline.weight(.semibold))
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 10) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 8) {
                         ForEach(ScheduledTaskIcon.allCases) { icon in
                             let selected = draft.iconName == icon.rawValue
                             Button { draft.iconName = icon.rawValue } label: {

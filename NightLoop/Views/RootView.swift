@@ -87,7 +87,7 @@ struct RootView: View {
         .background { PlanningNotificationSyncView() }
         .background { RightNowWidgetSyncView() }
         .onOpenURL { url in
-            if url.scheme == "homebase", let host = url.host, host == "cards" || MaintenanceKind.visible(host) != nil {
+            if url.scheme == "homebase", let host = url.host, host == "cards" || host == "daily" || MaintenanceKind.visible(host) != nil {
                 showsWeeklyStats = false
                 showsExperimentHistory = false
                 showsDayTimeline = false
@@ -200,7 +200,7 @@ struct RootView: View {
                         undoCoordinator: undoCoordinator
                     )
                 } accessory: {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         Button {
                             showsExperimentHistory = true
                         } label: {
@@ -298,7 +298,7 @@ struct RootView: View {
     }
 
     private var pageButtons: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             Button {
                 maintenancePage = nil
                 showsWeeklyStats.toggle()
@@ -346,7 +346,7 @@ struct UndoToast: View {
                 .fontWeight(.semibold)
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .padding(.vertical, 8)
         .foregroundStyle(JournalPalette.raised)
         .background(JournalPalette.cardOpaque, in: Capsule())
         .overlay { Capsule().stroke(JournalPalette.raised, lineWidth: 1) }
